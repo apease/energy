@@ -408,7 +408,7 @@ Two sigma-rs behaviours shaped how the rules are written:
 - **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
 
-**Contradiction audit (`sumo audit`, 2026-12-20).** It sampled all 158 sentences of the file against full SUMO, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). Neither run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The audit ran before the battery-chemistry and battery-management sections were added, so those sentences have not been audited. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
+**Contradiction audit (`sumo audit`).** The first audit (2026-12-20) sampled all 158 sentences the file had then. The second (2026-12-20 to 21) covered all 362 sentences of the current file, including the battery-chemistry, battery-management, load-profile and fault-criteria sections. It ran against full SUMO plus `ApplianceLoadProfiles.kif`, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). No run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
 
 ### 5.5 Worked example: one charge-controller record
 
@@ -487,6 +487,6 @@ The site's equipment is edited in the browser and stored as JSON (`examples/site
 
 - Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
 - `FXconfig_AC_Input_Type` on older FX units (0 = Grid, 1 = Gen, 2 = Grid Zero) is an input *type*, not one of the seven modes, so it isn't mapped yet.
-- Contradiction audit of `EnergySystems.kif` sections 8–10 and `ApplianceLoadProfiles.kif` with `sumo audit`.
+- Contradiction audit of `ApplianceLoadProfiles.kif` on its own sentences with `sumo audit` (it was loaded as context for the `EnergySystems.kif` audit, but its sentences were not sampled).
 - Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
 - `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.
