@@ -953,6 +953,650 @@ that it will overheat at high load.")
 (termFormat EnglishWrittenLanguage FanFailureWarning "fan failure")
 
 ;; ---------------------------------------------------------------------------
+;; 5a. Criteria for faults and warnings
+;;
+;; Source: OutBack FXR Series Inverter/Charger Operator's Manual
+;; (900-0167-01-01 Rev A), "Battery" (pp. 22-23), "Error Messages" (Table 7)
+;; and "Warning Messages" (Tables 8 and 9).  Each fault and warning above gets
+;; the condition under which a device enters it.  Readings and limits are
+;; stated with the relations below, as quantities with units; a rule fires
+;; only when a reading and its limit use the same unit.
+;;
+;; Timing.  A condition that makes a device stop (a low output voltage while
+;; inverting, a short, backfeed) and the fault it causes do not hold at the
+;; same moment: the condition comes first and the device stops right after.
+;; Those criteria therefore conclude (faultCriterionMet ?DEVICE ?FAULT), and
+;; a bridging rule puts the device in the fault state in the
+;; ImmediateFutureFn of any interval throughout which the criterion is met.
+;; Conditions that persist while the device is stopped (battery or array
+;; voltage too high, a component too hot) conclude the deviceState directly.
+;; The untimed rules hold at every time, so they apply both to a snapshot and
+;; inside holdsDuring.
+;; ---------------------------------------------------------------------------
+
+(instance faultCriterionMet BinaryPredicate)
+(domain faultCriterionMet 1 Device)
+(domain faultCriterionMet 2 DeviceStateAttribute)
+(documentation faultCriterionMet EnglishWrittenLanguage "(&%faultCriterionMet
+?DEVICE ?STATE) means that the condition under which ?DEVICE enters the
+&%PowerSystemFaultAttribute or &%PowerSystemWarningAttribute ?STATE is met,
+so that the device takes that state immediately afterwards.  It separates
+the cause, such as an inverter's output voltage collapsing under an
+overload, from the state it leads to, the inverter having stopped with
+&%LowACOutputVoltageFault.")
+(termFormat EnglishWrittenLanguage faultCriterionMet "fault criterion met")
+(format EnglishWrittenLanguage faultCriterionMet "the criterion for %2 is %n met by %1")
+
+(=>
+  (holdsDuring ?T
+    (faultCriterionMet ?D ?F))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?D ?F)))
+
+;; Readings.  Untimed, they are the readings of a snapshot; inside
+;; holdsDuring, the readings during an interval.
+
+(instance acOutputVoltage BinaryPredicate)
+(domain acOutputVoltage 1 PowerInverter)
+(domain acOutputVoltage 2 PhysicalQuantity)
+(documentation acOutputVoltage EnglishWrittenLanguage "(&%acOutputVoltage
+?INVERTER ?QUANTITY) means that the &%Voltage at the AC output terminals of
+the &%PowerInverter ?INVERTER is ?QUANTITY, usually in &%Volts.")
+(termFormat EnglishWrittenLanguage acOutputVoltage "AC output voltage")
+(format EnglishWrittenLanguage acOutputVoltage "the AC output voltage of %1 is %n %2")
+
+(instance acOutputCurrent BinaryPredicate)
+(domain acOutputCurrent 1 PowerInverter)
+(domain acOutputCurrent 2 PhysicalQuantity)
+(documentation acOutputCurrent EnglishWrittenLanguage "(&%acOutputCurrent
+?INVERTER ?QUANTITY) means that the &%Current that the &%PowerInverter
+?INVERTER delivers to its loads is ?QUANTITY, usually in &%Amperes.")
+(termFormat EnglishWrittenLanguage acOutputCurrent "AC output current")
+(format EnglishWrittenLanguage acOutputCurrent "the AC output current of %1 is %n %2")
+
+(instance acInputVoltage BinaryPredicate)
+(domain acInputVoltage 1 PowerInverter)
+(domain acInputVoltage 2 PhysicalQuantity)
+(documentation acInputVoltage EnglishWrittenLanguage "(&%acInputVoltage
+?INVERTER ?QUANTITY) means that the &%Voltage of the AC source at the input
+terminals of the &%PowerInverter ?INVERTER is ?QUANTITY.")
+(termFormat EnglishWrittenLanguage acInputVoltage "AC input voltage")
+(format EnglishWrittenLanguage acInputVoltage "the AC input voltage of %1 is %n %2")
+
+(instance acInputFrequency BinaryPredicate)
+(domain acInputFrequency 1 PowerInverter)
+(domain acInputFrequency 2 PhysicalQuantity)
+(documentation acInputFrequency EnglishWrittenLanguage "(&%acInputFrequency
+?INVERTER ?QUANTITY) means that the AC source at the input of the
+&%PowerInverter ?INVERTER alternates at ?QUANTITY, usually in &%Hertz.")
+(termFormat EnglishWrittenLanguage acInputFrequency "AC input frequency")
+(format EnglishWrittenLanguage acInputFrequency "the AC input frequency of %1 is %n %2")
+
+(instance acInputCurrent BinaryPredicate)
+(domain acInputCurrent 1 PowerInverter)
+(domain acInputCurrent 2 PhysicalQuantity)
+(documentation acInputCurrent EnglishWrittenLanguage "(&%acInputCurrent
+?INVERTER ?QUANTITY) means that the &%PowerInverter ?INVERTER draws ?QUANTITY
+of &%Current from its AC source, for its loads and its charger together.")
+(termFormat EnglishWrittenLanguage acInputCurrent "AC input current")
+(format EnglishWrittenLanguage acInputCurrent "the AC input current of %1 is %n %2")
+
+(instance sensorReading BinaryPredicate)
+(domain sensorReading 1 MeasuringDevice)
+(domain sensorReading 2 PhysicalQuantity)
+(documentation sensorReading EnglishWrittenLanguage "(&%sensorReading ?SENSOR
+?QUANTITY) means that the &%MeasuringDevice ?SENSOR reports ?QUANTITY,
+whether or not that is the true value of what it measures.")
+(termFormat EnglishWrittenLanguage sensorReading "sensor reading")
+(format EnglishWrittenLanguage sensorReading "%1 %n reads %2")
+
+;; Limits and settings.
+
+(instance lowBatteryCutInVoltage BinaryPredicate)
+(domain lowBatteryCutInVoltage 1 PowerInverter)
+(domain lowBatteryCutInVoltage 2 PhysicalQuantity)
+(documentation lowBatteryCutInVoltage EnglishWrittenLanguage
+"(&%lowBatteryCutInVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER recovers
+from &%LowBatteryVoltageFault once its &%Battery voltage has stayed above
+?VOLTAGE for 10 minutes.  It is set above the &%lowBatteryCutOutVoltage.")
+(termFormat EnglishWrittenLanguage lowBatteryCutInVoltage "low battery cut-in voltage")
+(format EnglishWrittenLanguage lowBatteryCutInVoltage "the low battery cut-in voltage of %1 is %n %2")
+
+(instance highBatteryCutOutVoltage BinaryPredicate)
+(domain highBatteryCutOutVoltage 1 PowerInverter)
+(domain highBatteryCutOutVoltage 2 PhysicalQuantity)
+(documentation highBatteryCutOutVoltage EnglishWrittenLanguage
+"(&%highBatteryCutOutVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER stops at
+once, with &%HighBatteryVoltageFault, whenever its &%Battery voltage is above
+?VOLTAGE, and recovers by itself when the voltage falls back below it.  On
+OutBack inverters it is fixed for each model, not a setting.")
+(termFormat EnglishWrittenLanguage highBatteryCutOutVoltage "high battery cut-out voltage")
+(format EnglishWrittenLanguage highBatteryCutOutVoltage "the high battery cut-out voltage of %1 is %n %2")
+
+(instance minimumACOutputVoltage BinaryPredicate)
+(domain minimumACOutputVoltage 1 PowerInverter)
+(domain minimumACOutputVoltage 2 PhysicalQuantity)
+(documentation minimumACOutputVoltage EnglishWrittenLanguage
+"(&%minimumACOutputVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER can no
+longer regulate its AC output once the output &%Voltage falls below
+?VOLTAGE.")
+(termFormat EnglishWrittenLanguage minimumACOutputVoltage "minimum AC output voltage")
+(format EnglishWrittenLanguage minimumACOutputVoltage "the minimum AC output voltage of %1 is %n %2")
+
+(instance maximumOutputSurgeCurrent BinaryPredicate)
+(domain maximumOutputSurgeCurrent 1 PowerInverter)
+(domain maximumOutputSurgeCurrent 2 PhysicalQuantity)
+(documentation maximumOutputSurgeCurrent EnglishWrittenLanguage
+"(&%maximumOutputSurgeCurrent ?INVERTER ?CURRENT) means that ?INVERTER can
+deliver at most ?CURRENT, even briefly; more than that means its output is
+shorted or severely overloaded.")
+(termFormat EnglishWrittenLanguage maximumOutputSurgeCurrent "maximum output surge current")
+(format EnglishWrittenLanguage maximumOutputSurgeCurrent "the maximum output surge current of %1 is %n %2")
+
+(instance acInputVoltageAcceptanceRange TernaryPredicate)
+(domain acInputVoltageAcceptanceRange 1 PowerInverter)
+(domain acInputVoltageAcceptanceRange 2 PhysicalQuantity)
+(domain acInputVoltageAcceptanceRange 3 PhysicalQuantity)
+(documentation acInputVoltageAcceptanceRange EnglishWrittenLanguage
+"(&%acInputVoltageAcceptanceRange ?INVERTER ?LOW ?HIGH) means that ?INVERTER
+accepts an AC source only while its &%Voltage is between ?LOW and ?HIGH.  A
+person sets the range, for example to accept a poorly regulated
+&%EngineGenerator.")
+(termFormat EnglishWrittenLanguage acInputVoltageAcceptanceRange "AC input voltage acceptance range")
+(format EnglishWrittenLanguage acInputVoltageAcceptanceRange "%1 %n accepts AC input between %2 and %3")
+
+(instance acInputFrequencyAcceptanceRange TernaryPredicate)
+(domain acInputFrequencyAcceptanceRange 1 PowerInverter)
+(domain acInputFrequencyAcceptanceRange 2 PhysicalQuantity)
+(domain acInputFrequencyAcceptanceRange 3 PhysicalQuantity)
+(documentation acInputFrequencyAcceptanceRange EnglishWrittenLanguage
+"(&%acInputFrequencyAcceptanceRange ?INVERTER ?LOW ?HIGH) means that ?INVERTER
+accepts an AC source only while its frequency is between ?LOW and ?HIGH.")
+(termFormat EnglishWrittenLanguage acInputFrequencyAcceptanceRange "AC input frequency acceptance range")
+(format EnglishWrittenLanguage acInputFrequencyAcceptanceRange "%1 %n accepts AC input frequencies between %2 and %3")
+
+(instance acInputCurrentLimit BinaryPredicate)
+(domain acInputCurrentLimit 1 PowerInverter)
+(domain acInputCurrentLimit 2 PhysicalQuantity)
+(documentation acInputCurrentLimit EnglishWrittenLanguage "(&%acInputCurrentLimit
+?INVERTER ?CURRENT) means that a person has set ?INVERTER to draw at most
+?CURRENT from its AC source, matching the source's size or its breaker.")
+(termFormat EnglishWrittenLanguage acInputCurrentLimit "AC input current limit")
+(format EnglishWrittenLanguage acInputCurrentLimit "the AC input current limit of %1 is %n %2")
+
+(instance maximumOperatingTemperature BinaryPredicate)
+(domain maximumOperatingTemperature 1 Object)
+(domain maximumOperatingTemperature 2 PhysicalQuantity)
+(documentation maximumOperatingTemperature EnglishWrittenLanguage
+"(&%maximumOperatingTemperature ?OBJECT ?TEMPERATURE) means that ?OBJECT, a
+device or one of its components, must not operate above ?TEMPERATURE.  For an
+OutBack FXR inverter the limits are 125 degrees Celsius for the transformer
+and 95 degrees Celsius for the output transistors and the ripple
+capacitors.")
+(termFormat EnglishWrittenLanguage maximumOperatingTemperature "maximum operating temperature")
+(format EnglishWrittenLanguage maximumOperatingTemperature "the maximum operating temperature of %1 is %n %2")
+
+(instance fanOnTemperature BinaryPredicate)
+(domain fanOnTemperature 1 Device)
+(domain fanOnTemperature 2 PhysicalQuantity)
+(documentation fanOnTemperature EnglishWrittenLanguage "(&%fanOnTemperature
+?DEVICE ?TEMPERATURE) means that the cooling fan of ?DEVICE should run whenever
+the device is hotter than ?TEMPERATURE (60 degrees Celsius for an OutBack FXR
+inverter).")
+(termFormat EnglishWrittenLanguage fanOnTemperature "fan-on temperature")
+(format EnglishWrittenLanguage fanOnTemperature "the fan-on temperature of %1 is %n %2")
+
+(instance maximumArrayVoltage BinaryPredicate)
+(domain maximumArrayVoltage 1 SolarChargeController)
+(domain maximumArrayVoltage 2 PhysicalQuantity)
+(documentation maximumArrayVoltage EnglishWrittenLanguage "(&%maximumArrayVoltage
+?CONTROLLER ?VOLTAGE) means that the &%SolarChargeController ?CONTROLLER must
+not be connected to a &%PhotovoltaicArray whose &%Voltage exceeds ?VOLTAGE.")
+(termFormat EnglishWrittenLanguage maximumArrayVoltage "maximum array voltage")
+(format EnglishWrittenLanguage maximumArrayVoltage "the maximum array voltage of %1 is %n %2")
+
+(instance validReadingRange TernaryPredicate)
+(domain validReadingRange 1 MeasuringDevice)
+(domain validReadingRange 2 PhysicalQuantity)
+(domain validReadingRange 3 PhysicalQuantity)
+(documentation validReadingRange EnglishWrittenLanguage "(&%validReadingRange
+?SENSOR ?LOW ?HIGH) means that a working ?SENSOR can only report values
+between ?LOW and ?HIGH; a &%sensorReading outside that range means the
+sensor or its wiring has failed.")
+(termFormat EnglishWrittenLanguage validReadingRange "valid reading range")
+(format EnglishWrittenLanguage validReadingRange "a working %1 %n reads between %2 and %3")
+
+(instance minimumSensorResistance BinaryPredicate)
+(domain minimumSensorResistance 1 Device)
+(domain minimumSensorResistance 2 PhysicalQuantity)
+(documentation minimumSensorResistance EnglishWrittenLanguage
+"(&%minimumSensorResistance ?SENSOR ?RESISTANCE) means that the temperature
+sensor ?SENSOR, such as a &%Thermistor, never has a resistance below
+?RESISTANCE over its working range, so a lower resistance means it is
+shorted.")
+(termFormat EnglishWrittenLanguage minimumSensorResistance "minimum sensor resistance")
+(format EnglishWrittenLanguage minimumSensorResistance "the minimum resistance of %1 is %n %2")
+
+(instance communicationTimeout BinaryPredicate)
+(domain communicationTimeout 1 Device)
+(domain communicationTimeout 2 TimeDuration)
+(documentation communicationTimeout EnglishWrittenLanguage "(&%communicationTimeout
+?DEVICE ?DURATION) means that ?DEVICE counts as having lost communication when
+it has received nothing from the &%PowerSystemController or the other
+devices on its bus for longer than ?DURATION.")
+(termFormat EnglishWrittenLanguage communicationTimeout "communication timeout")
+(format EnglishWrittenLanguage communicationTimeout "the communication timeout of %1 is %n %2")
+
+;; Stacking and AC connections.
+
+(instance stackedWith BinaryPredicate)
+(instance stackedWith SymmetricRelation)
+(domain stackedWith 1 PowerInverter)
+(domain stackedWith 2 PowerInverter)
+(documentation stackedWith EnglishWrittenLanguage "(&%stackedWith ?INVERTER1
+?INVERTER2) means that the two &%PowerInverters work together on one AC
+output, in parallel or in series for split or three phase, under one
+designated master (see &%StackMasterRole).")
+(termFormat EnglishWrittenLanguage stackedWith "stacked with")
+(format EnglishWrittenLanguage stackedWith "%1 is %n stacked with %2")
+
+(subclass InverterRoleAttribute RelationalAttribute)
+(documentation InverterRoleAttribute EnglishWrittenLanguage "The class of
+&%RelationalAttributes that give a &%PowerInverter its role in a stack of
+inverters (see &%stackedWith).")
+(termFormat EnglishWrittenLanguage InverterRoleAttribute "inverter role")
+
+(instance StackMasterRole InverterRoleAttribute)
+(documentation StackMasterRole EnglishWrittenLanguage "The
+&%InverterRoleAttribute of the one &%PowerInverter in a stack that leads the
+others: it decides when the stack inverts and when it transfers to an AC
+source, and the others follow it.")
+(termFormat EnglishWrittenLanguage StackMasterRole "stack master")
+
+(instance acInputSource BinaryPredicate)
+(domain acInputSource 1 PowerInverter)
+(domain acInputSource 2 Object)
+(documentation acInputSource EnglishWrittenLanguage "(&%acInputSource ?INVERTER
+?SOURCE) means that ?SOURCE, such as the &%ElectricalGrid or an
+&%EngineGenerator, is present and live at the AC input terminals of
+?INVERTER.")
+(termFormat EnglishWrittenLanguage acInputSource "AC input source")
+(format EnglishWrittenLanguage acInputSource "%2 is %n the AC input source of %1")
+
+(instance acOutputSuppliedBy BinaryPredicate)
+(domain acOutputSuppliedBy 1 PowerInverter)
+(domain acOutputSuppliedBy 2 Object)
+(documentation acOutputSuppliedBy EnglishWrittenLanguage "(&%acOutputSuppliedBy
+?INVERTER ?SOURCE) means that ?SOURCE drives the voltage on the AC output
+terminals of ?INVERTER.  Normally it is the inverter itself, or its AC input
+source passed through its transfer relay.")
+(termFormat EnglishWrittenLanguage acOutputSuppliedBy "AC output supplied by")
+(format EnglishWrittenLanguage acOutputSuppliedBy "the AC output of %1 is %n supplied by %2")
+
+;; LowACOutputVoltageFault: AC regulation cannot be held under high load.
+
+(=>
+  (and
+    (deviceState ?I InvertingMode)
+    (minimumACOutputVoltage ?I
+      (MeasureFn ?MIN ?U))
+    (acOutputVoltage ?I
+      (MeasureFn ?V ?U))
+    (lessThan ?V ?MIN))
+  (faultCriterionMet ?I LowACOutputVoltageFault))
+
+;; ShortedOutputFault: the output exceeds the maximum surge current.
+
+(=>
+  (and
+    (maximumOutputSurgeCurrent ?I
+      (MeasureFn ?MAX ?U))
+    (acOutputCurrent ?I
+      (MeasureFn ?A ?U))
+    (greaterThan ?A ?MAX))
+  (faultCriterionMet ?I ShortedOutputFault))
+
+;; ACBackfeedFault: something other than the inverter, and other than the AC
+;; source it is passing through, drives its output.
+
+(=>
+  (and
+    (acOutputSuppliedBy ?I ?S)
+    (not
+      (equal ?S ?I))
+    (not
+      (and
+        (acInputSource ?I ?S)
+        (deviceState ?I ACInputInUse))))
+  (faultCriterionMet ?I ACBackfeedFault))
+
+;; StackingFault: stacked inverters with no designated master.
+
+(=>
+  (and
+    (stackedWith ?I ?J)
+    (forall (?M)
+      (=>
+        (or
+          (equal ?M ?I)
+          (stackedWith ?M ?I))
+        (not
+          (attribute ?M StackMasterRole)))))
+  (faultCriterionMet ?I StackingFault))
+
+;; PhaseLossFault: a stacked inverter told by its master to transfer to an
+;; AC source finds no source, or a different one, at its own input.
+
+(=>
+  (and
+    (stackedWith ?S ?M)
+    (attribute ?M StackMasterRole)
+    (not
+      (attribute ?S StackMasterRole))
+    (deviceState ?M ACInputInUse)
+    (forall (?SRC)
+      (not
+        (acInputSource ?S ?SRC))))
+  (faultCriterionMet ?S PhaseLossFault))
+
+(=>
+  (and
+    (stackedWith ?S ?M)
+    (attribute ?M StackMasterRole)
+    (not
+      (attribute ?S StackMasterRole))
+    (deviceState ?M ACInputInUse)
+    (acInputSource ?M ?SRC1)
+    (acInputSource ?S ?SRC2)
+    (not
+      (equal ?SRC1 ?SRC2)))
+  (faultCriterionMet ?S PhaseLossFault))
+
+;; LowBatteryVoltageFault: battery below the cut-out voltage for 5 minutes
+;; while the inverter makes AC on its own; cleared by 10 minutes above the
+;; cut-in voltage.
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (lowBatteryCutOutVoltage ?I
+      (MeasureFn ?L ?U))
+    (duration ?T ?DT)
+    (equal ?DT
+      (MeasureFn ?D MinuteDuration))
+    (greaterThanOrEqualTo ?D 5)
+    (holdsDuring ?T
+      (and
+        (not
+          (deviceState ?I ACInputInUse))
+        (forall (?V)
+          (=>
+            (measure ?B
+              (MeasureFn ?V ?U))
+            (lessThan ?V ?L))))))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?I LowBatteryVoltageFault)))
+
+;; Snapshot form: the highest battery voltage over a window of at least 5
+;; minutes was below the cut-out.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (lowBatteryCutOutVoltage ?I
+      (MeasureFn ?L ?U))
+    (maxMeasureDuring ?B ?T
+      (MeasureFn ?V ?U))
+    (lessThan ?V ?L)
+    (duration ?T ?DT)
+    (equal ?DT
+      (MeasureFn ?D MinuteDuration))
+    (greaterThanOrEqualTo ?D 5)
+    (not
+      (deviceState ?I ACInputInUse)))
+  (faultCriterionMet ?I LowBatteryVoltageFault))
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (lowBatteryCutInVoltage ?I
+      (MeasureFn ?H ?U))
+    (minMeasureDuring ?B ?T
+      (MeasureFn ?V ?U))
+    (greaterThan ?V ?H)
+    (duration ?T ?DT)
+    (equal ?DT
+      (MeasureFn ?D MinuteDuration))
+    (greaterThanOrEqualTo ?D 10))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (not
+      (deviceState ?I LowBatteryVoltageFault))))
+
+(=>
+  (and
+    (lowBatteryCutOutVoltage ?I
+      (MeasureFn ?L ?U))
+    (lowBatteryCutInVoltage ?I
+      (MeasureFn ?H ?U)))
+  (greaterThan ?H ?L))
+
+;; HighBatteryVoltageFault: battery above the high cut-out, for exactly as
+;; long as it stays there.
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (highBatteryCutOutVoltage ?I
+      (MeasureFn ?L ?U))
+    (measure ?B
+      (MeasureFn ?V ?U))
+    (greaterThan ?V ?L))
+  (deviceState ?I HighBatteryVoltageFault))
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (highBatteryCutOutVoltage ?I
+      (MeasureFn ?L ?U))
+    (measure ?B
+      (MeasureFn ?V ?U))
+    (lessThanOrEqualTo ?V ?L))
+  (not
+    (deviceState ?I HighBatteryVoltageFault)))
+
+;; OverTemperatureFault: the device, or any component of it, is above its
+;; maximum operating temperature.
+
+(=>
+  (and
+    (maximumOperatingTemperature ?D
+      (MeasureFn ?MAX ?U))
+    (measure ?D
+      (MeasureFn ?T ?U))
+    (greaterThan ?T ?MAX))
+  (deviceState ?D OverTemperatureFault))
+
+(=>
+  (and
+    (instance ?D Device)
+    (part ?C ?D)
+    (maximumOperatingTemperature ?C
+      (MeasureFn ?MAX ?U))
+    (measure ?C
+      (MeasureFn ?T ?U))
+    (greaterThan ?T ?MAX))
+  (deviceState ?D OverTemperatureFault))
+
+;; HighArrayVoltageFault: the array's voltage exceeds the controller's limit.
+
+(=>
+  (and
+    (instance ?C SolarChargeController)
+    (instance ?A PhotovoltaicArray)
+    (connected ?A ?C)
+    (maximumArrayVoltage ?C
+      (MeasureFn ?MAX ?U))
+    (measure ?A
+      (MeasureFn ?V ?U))
+    (greaterThan ?V ?MAX))
+  (deviceState ?C HighArrayVoltageFault))
+
+;; ShortedBatteryTemperatureSensorFault: the charger's battery temperature
+;; sensor has less resistance than it can have when working.
+
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?S Thermometer)
+    (connected ?S ?C)
+    (minimumSensorResistance ?S
+      (MeasureFn ?MIN ?U))
+    (measure ?S
+      (MeasureFn ?R ?U))
+    (lessThan ?R ?MIN))
+  (deviceState ?C ShortedBatteryTemperatureSensorFault))
+
+;; AC input warnings: the source is outside the acceptance range, and the
+;; warning lasts as long as such a source is present.
+
+(=>
+  (and
+    (acInputFrequencyAcceptanceRange ?I
+      (MeasureFn ?LO ?U)
+      (MeasureFn ?HI ?U))
+    (acInputFrequency ?I
+      (MeasureFn ?F ?U))
+    (greaterThan ?F ?HI))
+  (deviceState ?I ACInputFrequencyHighWarning))
+
+(=>
+  (and
+    (acInputFrequencyAcceptanceRange ?I
+      (MeasureFn ?LO ?U)
+      (MeasureFn ?HI ?U))
+    (acInputFrequency ?I
+      (MeasureFn ?F ?U))
+    (lessThan ?F ?LO))
+  (deviceState ?I ACInputFrequencyLowWarning))
+
+(=>
+  (and
+    (acInputVoltageAcceptanceRange ?I
+      (MeasureFn ?LO ?U)
+      (MeasureFn ?HI ?U))
+    (acInputVoltage ?I
+      (MeasureFn ?V ?U))
+    (greaterThan ?V ?HI))
+  (deviceState ?I ACInputVoltageHighWarning))
+
+(=>
+  (and
+    (acInputVoltageAcceptanceRange ?I
+      (MeasureFn ?LO ?U)
+      (MeasureFn ?HI ?U))
+    (acInputVoltage ?I
+      (MeasureFn ?V ?U))
+    (lessThan ?V ?LO))
+  (deviceState ?I ACInputVoltageLowWarning))
+
+(=>
+  (or
+    (deviceState ?I ACInputFrequencyHighWarning)
+    (deviceState ?I ACInputFrequencyLowWarning)
+    (deviceState ?I ACInputVoltageHighWarning)
+    (deviceState ?I ACInputVoltageLowWarning))
+  (exists (?SRC)
+    (acInputSource ?I ?SRC)))
+
+(=>
+  (acInputVoltageAcceptanceRange ?I
+    (MeasureFn ?LO ?U)
+    (MeasureFn ?HI ?U))
+  (lessThan ?LO ?HI))
+
+;; InputCurrentLimitExceededWarning: more current drawn than the input limit.
+
+(=>
+  (and
+    (acInputCurrentLimit ?I
+      (MeasureFn ?MAX ?U))
+    (acInputCurrent ?I
+      (MeasureFn ?A ?U))
+    (greaterThan ?A ?MAX))
+  (deviceState ?I InputCurrentLimitExceededWarning))
+
+;; TemperatureSensorFailureWarning: an internal temperature sensor reports a
+;; value outside the range a working sensor can report.
+
+(=>
+  (and
+    (instance ?S Thermometer)
+    (part ?S ?D)
+    (validReadingRange ?S
+      (MeasureFn ?LO ?U)
+      (MeasureFn ?HI ?U))
+    (sensorReading ?S
+      (MeasureFn ?X ?U))
+    (or
+      (lessThan ?X ?LO)
+      (greaterThan ?X ?HI)))
+  (deviceState ?D TemperatureSensorFailureWarning))
+
+;; FanFailureWarning: the device is hot enough for its fan to run, but the
+;; fan is not running.
+
+(=>
+  (and
+    (instance ?F ElectricFan)
+    (part ?F ?D)
+    (fanOnTemperature ?D
+      (MeasureFn ?ON ?U))
+    (measure ?D
+      (MeasureFn ?T ?U))
+    (greaterThan ?T ?ON)
+    (not
+      (deviceState ?F DeviceOn)))
+  (deviceState ?D FanFailureWarning))
+
+;; CommunicationErrorWarning: nothing received from the system controller
+;; or the bus for longer than the timeout.
+
+(=>
+  (and
+    (communicationTimeout ?D ?MAXD)
+    (equal ?MAXD
+      (MeasureFn ?MAX ?U))
+    (duration ?T ?DT)
+    (equal ?DT
+      (MeasureFn ?DUR ?U))
+    (greaterThan ?DUR ?MAX)
+    (holdsDuring ?T
+      (forall (?C ?SENDER)
+        (not
+          (and
+            (instance ?C Communication)
+            (destination ?C ?D)
+            (agent ?C ?SENDER)
+            (or
+              (instance ?SENDER PowerSystemController)
+              (connected ?SENDER ?D)))))))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?D CommunicationErrorWarning)))
+
+;; ---------------------------------------------------------------------------
 ;; 6. Inverter input modes
 ;;
 ;; Source: OutBack FXR Series Operator's Manual (900-0167-01-01 Rev A),

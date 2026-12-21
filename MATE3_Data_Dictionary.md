@@ -300,6 +300,27 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 
 Rules include:
 - a fault on an inverter means it is not inverting;
+- **fault and warning criteria** (section 5a of the file, from the FXR manual's Tables 7–9 and pp. 22–23), stated over new reading relations (`acOutputVoltage`, `acOutputCurrent`, `acInputVoltage`, `acInputFrequency`, `acInputCurrent`, `sensorReading`) and limit relations (`lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `minimumACOutputVoltage`, `maximumOutputSurgeCurrent`, `acInputVoltageAcceptanceRange`, `acInputFrequencyAcceptanceRange`, `acInputCurrentLimit`, `maximumOperatingTemperature`, `maximumArrayVoltage`, `fanOnTemperature`, `validReadingRange`, `minimumSensorResistance`, `communicationTimeout`), plus `stackedWith`, `StackMasterRole`, `acInputSource` and `acOutputSuppliedBy`:
+
+| State | Criterion |
+|---|---|
+| `LowACOutputVoltageFault` | inverting with output voltage below `minimumACOutputVoltage` |
+| `ShortedOutputFault` | output current above `maximumOutputSurgeCurrent` |
+| `ACBackfeedFault` | the output is driven by something other than the inverter, and other than the AC input source it is passing through |
+| `StackingFault` | stacked inverters, none of them `StackMasterRole` |
+| `PhaseLossFault` | a stacked inverter is told by its master to transfer, and finds no AC source, or a different one, at its input |
+| `LowBatteryVoltageFault` | battery below `lowBatteryCutOutVoltage` for 5 minutes while inverting on its own; cleared by 10 minutes above `lowBatteryCutInVoltage` |
+| `HighBatteryVoltageFault` | battery above `highBatteryCutOutVoltage`, and only while it stays there |
+| `OverTemperatureFault` | the device, or a part of it, above its `maximumOperatingTemperature` (FXR: transformer 125 °C, output FETs and capacitors 95 °C) |
+| `HighArrayVoltageFault` | array voltage above the controller's `maximumArrayVoltage` |
+| `ShortedBatteryTemperatureSensorFault` | the charger's temperature sensor below its `minimumSensorResistance` |
+| `ACInputFrequencyHigh/LowWarning`, `ACInputVoltageHigh/LowWarning` | the AC source outside the acceptance range (each warning implies a live source) |
+| `InputCurrentLimitExceededWarning` | AC input current above `acInputCurrentLimit` |
+| `TemperatureSensorFailureWarning` | an internal sensor reading outside its `validReadingRange` |
+| `FanFailureWarning` | the device above its `fanOnTemperature` with its fan not on |
+| `CommunicationErrorWarning` | nothing received from the controller or the bus for longer than `communicationTimeout` |
+
+  A condition that stops the device concludes `faultCriterionMet`. A bridging rule then puts the device in the fault state in the `ImmediateFutureFn` of the interval, because cause and stopped state do not hold at the same moment. Conditions that persist while the device is stopped (high battery or array voltage, heat) conclude the `deviceState` directly;
 - pass-through implies AC in use;
 - input modes (FXR manual pp. 14–21): selling only in Grid Tied; support only in Support; GridZero never charges (no bulk, absorb, float or equalize); UPS never searches; one input mode at a time;
 - sell mode implies a `GridExport` with the inverter as instrument;
@@ -363,6 +384,23 @@ Rules include:
 | `OverTemperatureProtection` ⊢ no `Discharging` | Proved |
 | `stateOfHealth` 120 | Inconsistent, so it is flagged |
 | ∀b SmartBatteryPack(b) → ∃m BatteryManagementSystem(m) ∧ part(m, b) | Proved |
+| FXR battery 67 V with a 66 V high cut-out ⊢ `HighBatteryVoltageFault` | Proved |
+| Same fault reported at 52 V | Inconsistent, so the report is flagged |
+| Battery 60 V (negative control) | Not proved (timeout), as it should be |
+| Inverting at 95 V output, minimum 108 V ⊢ low-output criterion met | Proved |
+| 120 A output, 70 A surge limit ⊢ shorted-output criterion met | Proved |
+| Generator driving the output, not the input ⊢ backfeed criterion met | Proved |
+| Battery at most 44 V for 6 min, cut-out 46 V ⊢ low-battery criterion met | Proved |
+| Same over 3 min (negative control) | Not proved (timeout), as it should be |
+| Transformer at 130 °C, limit 125 °C ⊢ `OverTemperatureFault` | Proved (the chain on to "not inverting" timed out) |
+| Array at 160 V on a 150 V controller ⊢ `HighArrayVoltageFault` | Proved |
+| Temperature sensor at 2 Ω, minimum 100 Ω ⊢ `ShortedBatteryTemperatureSensorFault` | Proved |
+| 52 Hz input, range 55–65 Hz ⊢ `ACInputFrequencyLowWarning` | Proved |
+| `ACInputVoltageLowWarning` ⊢ some AC input source is present | Proved |
+| 35 A input, 30 A limit ⊢ `InputCurrentLimitExceededWarning` | Proved |
+| 70 °C, fan-on 60 °C, fan off ⊢ `FanFailureWarning` | Proved |
+| Same at 50 °C (negative control) | Not proved (timeout), as it should be |
+| Sensor reading 300 °C, valid −40 to 150 °C ⊢ `TemperatureSensorFailureWarning` | Proved |
 | 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
 
 Two sigma-rs behaviours shaped how the rules are written:
