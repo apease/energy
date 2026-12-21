@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OutBack system monitor</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1 id="site">OutBack system</h1>
+    <span id="clock" class="muted">waiting for data…</span>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="dash">Dashboard</button>
+    <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
+  </nav>
+  <div class="source"><span id="source-dot" class="dot"></span><span id="source" class="muted"></span></div>
+</header>
+
+<main id="dash" class="tab-panel">
+  <section class="tiles" aria-label="Now">
+    <article class="tile" id="tile-battery">
+      <h2>Battery</h2>
+      <div class="hero"><span id="soc">–</span><span class="unit">% charged</span></div>
+      <div class="meter" aria-hidden="true"><div id="soc-bar"></div></div>
+      <dl>
+        <dt>Voltage</dt><dd id="bat-v">–</dd>
+        <dt id="bat-dir-label">Power</dt><dd id="bat-w">–</dd>
+        <dt>Temperature</dt><dd id="bat-t">–</dd>
+        <dt>Bank</dt><dd id="bat-kind">–</dd>
+      </dl>
+    </article>
+    <article class="tile" id="tile-solar">
+      <h2>Solar</h2>
+      <div class="hero"><span id="solar-w">–</span><span class="unit">W to battery</span></div>
+      <dl>
+        <dt>Array</dt><dd id="pv">–</dd>
+        <dt>Today</dt><dd id="pv-kwh">–</dd>
+        <dt>Charge stage</dt><dd id="cc-mode">–</dd>
+        <dt>Rated</dt><dd id="pv-rated">–</dd>
+      </dl>
+    </article>
+    <article class="tile" id="tile-gen">
+      <h2 id="gen-title">Generator</h2>
+      <div class="hero"><span id="gen-w">–</span><span class="unit">W input</span></div>
+      <dl>
+        <dt>State</dt><dd id="gen-state">–</dd>
+        <dt>Charging</dt><dd id="charger-w">–</dd>
+        <dt>AC input</dt><dd id="ac-mode">–</dd>
+      </dl>
+    </article>
+    <article class="tile" id="tile-load">
+      <h2>Loads</h2>
+      <div class="hero"><span id="load-w">–</span><span class="unit">W drawn</span></div>
+      <dl>
+        <dt>Inverter</dt><dd id="inv-mode">–</dd>
+        <dt>Measured to</dt><dd id="load-res">–</dd>
+        <dt>Devices on</dt><dd id="dev-count">–</dd>
+      </dl>
+    </article>
+  </section>
+
+  <section class="grid2">
+    <article class="panel" aria-labelledby="flow-h">
+      <h2 id="flow-h">Power flow</h2>
+      <svg id="flow" viewBox="0 0 560 250" role="img" aria-label="Power flow between solar, generator, battery and loads"></svg>
+    </article>
+    <article class="panel" aria-labelledby="alerts-h">
+      <h2 id="alerts-h">Alerts <span id="alert-count" class="count"></span></h2>
+      <ul id="alerts" class="alerts"></ul>
+      <details>
+        <summary>Recently cleared</summary>
+        <ul id="alert-history" class="alerts small"></ul>
+      </details>
+    </article>
+  </section>
+
+  <section class="panel" aria-labelledby="power-h">
+    <div class="panel-head">
+      <h2 id="power-h">Power</h2>
+      <div class="range" role="group" aria-label="Time range">
+        <button data-min="60">1 h</button><button data-min="180" aria-pressed="true">3 h</button>
+        <button data-min="360">6 h</button><button data-min="1440">24 h</button>
+      </div>
+    </div>
+    <div class="legend" id="power-legend"></div>
+    <div class="chart" id="power-chart"></div>
+    <h3 class="sub">State of charge</h3>
+    <div class="chart short" id="soc-chart"></div>
+    <details><summary>Table view</summary><div id="power-table" class="table-wrap"></div></details>
+  </section>
+
+  <section class="grid2 devices">
+    <article class="panel" aria-labelledby="run-h">
+      <h2 id="run-h">Running now <span class="muted small">(best guess)</span></h2>
+      <ul id="running" class="running"></ul>
+      <p class="muted small" id="analysis-note"></p>
+      <p class="small"><a href="/api/kif" download>Download the estimates as SUO-KIF</a></p>
+    </article>
+    <article class="panel" aria-labelledby="tl-h">
+      <h2 id="tl-h">Device timeline</h2>
+      <div id="timeline" class="timeline"></div>
+      <p class="muted small">Bars are estimated operation; the stronger the color, the more confident the guess. Hover a bar for details.</p>
+    </article>
+  </section>
+</main>
+
+<main id="equip" class="tab-panel" hidden>
+  <form id="equip-form" class="equip" autocomplete="off">
+    <section class="panel">
+      <h2>Site</h2>
+      <label>Name <input name="site" required pattern="[A-Za-z][A-Za-z0-9_-]*" title="Letters, digits, _ or -, starting with a letter"></label>
+    </section>
+    <section class="panel"><h2>Solar arrays</h2><div id="ed-pv"></div><button type="button" data-add="pv">Add array</button></section>
+    <section class="panel"><h2>Charge controllers</h2><div id="ed-cc"></div><button type="button" data-add="cc">Add controller</button></section>
+    <section class="panel"><h2>Inverters</h2><div id="ed-inv"></div><button type="button" data-add="inv">Add inverter</button></section>
+    <section class="panel"><h2>Battery bank</h2><div id="ed-bat"></div></section>
+    <section class="panel"><h2>Generator</h2><div id="ed-gen"></div></section>
+    <section class="panel"><h2>Battery monitor (FLEXnet DC) and shunts</h2><div id="ed-mon"></div></section>
+    <section class="panel"><h2>Devices that draw power</h2>
+      <p class="muted small">Give each device's own power when you know it (from its rating plate or a plug-in meter); it sharpens recognition more than anything else.</p>
+      <div id="ed-loads"></div><button type="button" data-add="load">Add device</button></section>
+    <section class="panel"><h2>Alert thresholds</h2><div id="ed-alerts"></div></section>
+    <div class="savebar"><button type="submit" class="primary">Save equipment</button><span id="save-msg" role="status"></span></div>
+  </form>
+</main>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

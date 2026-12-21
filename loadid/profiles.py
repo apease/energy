@@ -91,6 +91,10 @@ def load_profiles(path: Path = DEFAULT_PROFILES) -> Dict[str, DeviceProfile]:
 
 
 def load_inventory(path: Path, profiles: Dict[str, DeviceProfile]) -> Inventory:
+    return inventory_from_dict(json.loads(Path(path).read_text()), profiles)
+
+
+def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inventory:
     """Read a site inventory.
 
     Format::
@@ -109,7 +113,6 @@ def load_inventory(path: Path, profiles: Dict[str, DeviceProfile]) -> Inventory:
     ``dc_shunt`` names the FLEXnet DC shunt that measures the inverter, e.g.
     ``{"shunt": "A", "measures": "inverter"}`` (see :class:`loadid.mate3.DCShunt`).
     """
-    data = json.loads(Path(path).read_text())
     devices = []
     for d in data["devices"]:
         cls = d["sumo_class"]

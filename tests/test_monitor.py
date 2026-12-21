@@ -1,0 +1,124 @@
+"""Tests for the OutBack monitor back end.  Run: python -m pytest tests"""
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from monitor import alerts, config, records  # noqa: E402
+from monitor.store import Store  # noqa: E402
+
+SITE = json.loads((ROOT / "examples" / "site.json").read_text())
+
+
+def ck(f):
+    return f + [f"{sum(int(c) for x in f for c in x if c.isdigit()):03d}"]
+
+
+def cfg(**battery):
+    c = copy.deepcopy(SITE)
+    c["equipment"]["battery"].update(battery)
+    return config.normalize(c)
+
+
+def fx(inv=5, chg=0, buy=0, vin=0, vout=120, mode=2, err=0, ac=0, batt=528, warn=0, port=1):
+    return ck([f"{port:02d}", "5", f"{inv:02d}", f"{chg:02d}", f"{buy:02d}", f"{vin:03d}", f"{vout:03d}",
+               "00", f"{mode:02d}", f"{err:03d}", f"{ac:02d}", f"{batt:03d}", "000", f"{warn:03d}"])
+
+
+def cc(out=10, pv=8, pvv=140, mode=2, faults=0, batt=528):
+    return ck(["03", "3", "00", f"{out:02d}", f"{pv:02d}", f"{pvv:03d}", "040", "5", "00",
+               f"{faults:03d}", f"{mode:02d}", f"{batt:03d}", "0100", "000"])
+
+
+def fndc(a=-123, b=105, soc=80, batt=528, temp=35):
+    status = (8 if a < 0 else 0) | (16 if b < 0 else 0)
+    return ck(["02", "4", f"{abs(a):04d}", f"{abs(b):04d}", "0000", "07", "00080", f"{batt:03d}",
+               f"{soc:03d}", "001", f"{status:02d}", f"{temp:02d}"])
+
+
+def test_config_defaults_by_chemistry():
+    c = cfg()
+    bat = c["equipment"]["battery"]
+    assert bat["cells_in_series"] == 16 and bat["max_cell_v"] == 3.65
+    lead = cfg(chemistry="LeadAcidWetBattery", cells_in_series=None, nominal_v=24)
+    assert lead["equipment"]["battery"]["cells_in_series"] == 12
+    with pytest.raises(config.ConfigError):
+        cfg(chemistry="Unobtainium")
+
+
+def test_records_decode_codes():
+    d = records.decode(fx(err=8 | 32, warn=128))
+    assert d["errors"] == ["Low Battery", "High Battery"] and d["warnings"] == ["Fan Failure"]
+    m = records.decode(fndc(temp=99))
+    assert m["temperature_c"] is None and m["shunts"]["A"] == pytest.approx(-12.3)
+    c = records.decode(cc(out=12, mode=3))
+    assert c["output_a"] == pytest.approx(12.5) and c["mode_name"] == "Absorb"
+
+
+def _store_with(*rows, c=None):
+    st = Store(c or cfg())
+    for t, fields in rows:
+        st.add(t, fields)
+    return st
+
+
+def test_summary_power_flows():
+    st = _store_with((0, fx(inv=5)), (0, cc(out=10)), (0, fndc(a=-60, b=105)), (1, fx()))
+    s = st.summaries[0]
+    assert s["solar_w"] == pytest.approx(10.5 * 52.8)
+    assert s["load_w"] == pytest.approx(5 * 120)            # no DC fit yet: AC side
+    assert s["battery_w"] == pytest.approx((10.5 - 6.0) * 52.8)
+    assert s["soc"] == 80 and s["ac_source"] == "generator"
+
+
+def _alerts(st, c=None):
+    snap = st.snapshot()
+    info = {"seconds_since_data": 0, "records": st.records, "bad_checksums": st.bad_checksums}
+    return {a["id"]: a for a in alerts.evaluate(snap, c or cfg(), info, None)}
+
+
+def test_voltage_limits_and_faults():
+    over = _store_with((0, fx(batt=600)), (0, fndc(batt=600)))
+    a = _alerts(over)
+    assert a["overvoltage"]["severity"] == "critical"
+    under = _store_with((0, fx(batt=390)), (0, fndc(batt=390, soc=5)))
+    a = _alerts(under)
+    assert "undervoltage" in a and a["soc"]["severity"] == "critical"
+    fault = _store_with((0, fx(err=4, warn=32)), (0, cc(faults=128)))
+    ids = set(_alerts(fault))
+    assert {"inverter:1:err:Over Temp", "inverter:1:warn:Temp Sensor Failed", "charge_controller:3:fault:High VOC"} <= ids
+
+
+def test_equalizing_lithium_is_flagged_but_flooded_lead_acid_is_not():
+    st = _store_with((0, fx()), (0, cc(mode=4)))
+    assert "equalize" in _alerts(st)
+    lead = cfg(chemistry="LeadAcidWetBattery", nominal_v=48, cells_in_series=24)
+    st2 = _store_with((0, fx(batt=600)), (0, cc(mode=4, batt=600)), c=lead)
+    a = _alerts(st2, lead)
+    assert "equalize" not in a and "overvoltage" not in a        # 60 V < 24 x 2.70 V while equalizing
+
+
+def test_cold_lithium_charging():
+    st = _store_with((0, fx(inv=0)), (0, cc(out=20)), (0, fndc(a=0, b=200, temp=5)))   # -5 C
+    assert _alerts(st)["coldcharge"]["severity"] == "critical"
+
+
+def test_alert_log_tracks_start_and_clear():
+    log = alerts.AlertLog()
+    a = {"id": "x", "severity": "warning", "title": "t", "detail": "d"}
+    assert log.update([a], 10)[0]["since"] == 10
+    assert log.update([], 20) == [] and log.history[0]["cleared"] == 20
+
+
+def test_bad_checksum_is_counted_not_stored():
+    st = Store(cfg())
+    bad = fx()
+    bad[-1] = "000"
+    st.add(0, bad)
+    assert st.bad_checksums == 1 and st.records == 0

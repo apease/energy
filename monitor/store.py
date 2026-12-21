@@ -1,0 +1,178 @@
+"""Live state: recent MATE3 records, per-second power summaries and the latest device status."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Deque, Dict, List, Optional, Tuple
+
+from loadid import mate3 as lmate3
+
+from . import config as cfgmod
+from .records import decode
+
+
+@dataclass
+class Frame:
+    """All records that share one timestamp (one MATE3 sample)."""
+
+    t: float
+    raw: Dict[Tuple[str, int], List[str]] = field(default_factory=dict)
+    dec: Dict[Tuple[str, int], Dict] = field(default_factory=dict)
+
+
+def summarize(fr: Frame, cfg: Dict, dc_fit: Optional[Tuple[float, float]]) -> Dict:
+    """Power flows and battery state for one frame."""
+    invs = [d for d in fr.dec.values() if d["kind"] == "inverter"]
+    ccs = [d for d in fr.dec.values() if d["kind"] == "charge_controller"]
+    mons = [d for d in fr.dec.values() if d["kind"] == "battery_monitor"]
+    eq = cfg["equipment"]
+    vb = (mons[0]["battery_v"] if mons else ccs[0]["battery_v"] if ccs
+          else invs[0]["battery_v"] if invs else None)
+    out = {"t": fr.t, "battery_v": vb, "soc": mons[0]["soc"] if mons else None,
+           "battery_temp_c": mons[0]["temperature_c"] if mons else None}
+
+    # Solar: what the controllers deliver to the battery, and what the array gives them.
+    out["solar_w"] = sum(c["output_a"] * c["battery_v"] for c in ccs) if ccs else None
+    out["pv_w"] = sum(c["pv_a"] * c["pv_v"] for c in ccs) if ccs else None
+
+    # AC input (generator or grid), charger, sell, and AC-side load.
+    ac_in = chg = sell = load_ac = 0.0
+    inverting_only = True
+    source = None
+    by_port = {i.get("port"): i for i in eq.get("inverters") or []}
+    for d in invs:
+        for leg in d["legs"]:
+            ac_in += leg["buy_a"] * leg["ac_in_v"]
+            chg += leg["chg_a"] * leg["ac_in_v"]
+            sell += leg["sell_a"] * leg["ac_in_v"]
+            load_ac += max(0.0, leg["inv_a"] + leg["buy_a"] - leg["chg_a"]) * leg["ac_out_v"]
+            inverting_only = inverting_only and leg["buy_a"] == 0 and leg["chg_a"] == 0 and leg["sell_a"] == 0
+        source = d["input"] or (by_port.get(d["port"]) or {}).get("ac_input", "grid")
+    out.update({"ac_input_w": ac_in if invs else None, "ac_source": source,
+                "charger_w": chg if invs else None, "sell_w": sell if invs else None})
+
+    # Load: fine DC-derived value when an inverter shunt is configured and fitted.
+    load, res = (load_ac, sum(l["ac_out_v"] for d in invs for l in d["legs"]) or 120.0) if invs else (None, None)
+    sh = cfgmod.inverter_shunt(cfg)
+    if sh and mons and inverting_only and dc_fit:
+        name, measures = sh
+        amps = -mons[0]["shunts"].get(name, 0.0)
+        if measures == "battery":
+            amps += sum(c["output_a"] for c in ccs)
+        load = max(0.0, dc_fit[0] * amps * mons[0]["battery_v"] + dc_fit[1])
+        res = dc_fit[0] * 0.1 * mons[0]["battery_v"]
+    out["load_w"], out["load_res_w"] = load, res
+
+    # Battery power, positive when charging.
+    if mons and vb:
+        roles = (eq.get("battery_monitor") or {}).get("shunts") or {}
+        amps = sum(a for n, a in mons[0]["shunts"].items()
+                   if mons[0]["enabled"].get(n, True) and roles.get(n, "none") != "none")
+        out["battery_w"] = amps * vb
+        out["battery_a"] = amps
+    elif vb is not None and load is not None:
+        out["battery_w"] = (out["solar_w"] or 0.0) + 0.9 * chg - (load / 0.92 + 25.0 if load else 0.0)
+        out["battery_a"] = out["battery_w"] / vb if vb else None
+    else:
+        out["battery_w"] = out["battery_a"] = None
+    out["generator_w"] = ac_in if source == "generator" else 0.0
+    out["grid_w"] = ac_in if source == "grid" else 0.0
+    return out
+
+
+class Store:
+    """Thread-safe buffer of recent frames, summaries and device status."""
+
+    def __init__(self, cfg: Dict, keep_s: float = 26 * 3600):
+        self.cfg = cfg
+        self.keep_s = keep_s
+        self.lock = threading.RLock()
+        self.frames: Deque[Frame] = deque()
+        self.summaries: Deque[Dict] = deque()
+        self.current: Optional[Frame] = None
+        self.latest: Dict[Tuple[str, int], Dict] = {}      # last decoded record per device
+        self.latest_t: Dict[Tuple[str, int], float] = {}
+        self.dc_fit: Optional[Tuple[float, float]] = None
+        self.bad_checksums = 0
+        self.records = 0
+        self.last_wall = 0.0
+        self.source_name = ""
+
+    def add(self, t: float, fields: List[str]) -> None:
+        if not lmate3.checksum_ok(fields):
+            with self.lock:
+                self.bad_checksums += 1
+            return
+        d = decode(fields)
+        if d is None:
+            return
+        key = (d["kind"], d["port"])
+        with self.lock:
+            self.records += 1
+            self.last_wall = time.time()
+            if self.current is None or t > self.current.t:
+                if self.current is not None:
+                    self._finish(self.current)
+                self.current = Frame(t)
+            self.current.raw[key] = fields
+            self.current.dec[key] = d
+            self.latest[key] = d
+            self.latest_t[key] = t
+
+    def _finish(self, fr: Frame) -> None:
+        self.frames.append(fr)
+        self.summaries.append(summarize(fr, self.cfg, self.dc_fit))
+        cutoff = fr.t - self.keep_s
+        while self.frames and self.frames[0].t < cutoff:
+            self.frames.popleft()
+            self.summaries.popleft()
+
+    def now(self) -> Optional[float]:
+        with self.lock:
+            return self.current.t if self.current else None
+
+    def snapshot(self) -> Optional[Dict]:
+        with self.lock:
+            if self.current is None:
+                return None
+            return summarize(self.current, self.cfg, self.dc_fit) | {"devices": {
+                f"{k[0]}:{k[1]}": v for k, v in self.latest.items()}}
+
+    def history(self, minutes: float, points: int = 480) -> List[Dict]:
+        with self.lock:
+            if not self.summaries:
+                return []
+            end = self.summaries[-1]["t"]
+            rows = [s for s in self.summaries if s["t"] >= end - minutes * 60]
+        if len(rows) <= points:
+            return rows
+        step = (rows[-1]["t"] - rows[0]["t"]) / points
+        out, bucket, b0 = [], [], rows[0]["t"]
+        keys = ("load_w", "solar_w", "generator_w", "grid_w", "battery_w", "soc", "battery_v", "pv_w")
+        for r in rows:
+            if r["t"] >= b0 + step and bucket:
+                out.append(_mean(bucket, keys))
+                bucket, b0 = [], r["t"]
+            bucket.append(r)
+        if bucket:
+            out.append(_mean(bucket, keys))
+        return out
+
+    def frames_since(self, t0: float) -> List[Frame]:
+        with self.lock:
+            return [f for f in self.frames if f.t >= t0]
+
+    def set_config(self, cfg: Dict) -> None:
+        with self.lock:
+            self.cfg = cfg
+
+
+def _mean(rows: List[Dict], keys) -> Dict:
+    out = {"t": rows[len(rows) // 2]["t"]}
+    for k in keys:
+        vals = [r[k] for r in rows if r.get(k) is not None]
+        out[k] = sum(vals) / len(vals) if vals else None
+    return out

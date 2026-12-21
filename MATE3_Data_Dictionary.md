@@ -431,7 +431,21 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 | ∃ running range of `ElectricKettle` with a low end above 500 W, from the generated facts | Proved |
 | ∀x WellPump(x) → Pump(x) ∧ ElectricDevice(x) | Proved |
 
-### 5.8 Next steps
+### 5.8 Monitoring dashboard
+
+[`monitor/`](monitor/README.md) is the "more capable app.js" of §5.6 in working form. It is a local web server that takes the Data Stream (§2, §3) live, replays SD-card logs, or simulates a system. It decodes every inverter, charge controller and FLEXnet DC field with the code tables of §3. It shows state of charge and the power of solar, generator or grid, battery and loads, the devices `loadid` estimates are running (§5.7), and alerts. The alerts cover:
+
+- the inverter error and warning bits and the charge controller fault bits;
+- battery voltage against per-cell limits for the chemistry;
+- low state of charge;
+- equalization of a battery that must not be equalized, the `EqualizableBattery` rule of `EnergySystems.kif`;
+- lithium charging temperature;
+- overloads;
+- unexplained load and stale or corrupted data.
+
+The site's equipment is edited in the browser and stored as JSON (`examples/site.json`).
+
+### 5.9 Next steps
 
 - Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
 - `FXconfig_AC_Input_Type` on older FX units (0 = Grid, 1 = Gen, 2 = Grid Zero) is an input *type*, not one of the seven modes, so it isn't mapped yet.

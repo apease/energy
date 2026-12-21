@@ -1,0 +1,22 @@
+{
+  "device_precision": {
+    "KitchenFridge": 0.942,
+    "ChestFreezer": 0.93,
+    "HouseWellPump": 0.992,
+    "KitchenKettle": 0.941,
+    "KitchenMicrowave": 0.581,
+    "KitchenToaster": 0.895,
+    "KitchenOven": 0.947,
+    "KitchenCoffeeMaker": 0.108,
+    "KitchenDishwasher": 0.357,
+    "LaundryWasher": 0.467,
+    "LivingRoomTV": 0.48,
+    "OfficePC": 0.786,
+    "LivingRoomLights": 0.302,
+    "BathroomHairDryer": 0.923,
+    "HouseVacuum": 0.667
+  },
+  "evidence_weight": 0.25,
+  "activities": 824,
+  "mean_log_loss": 0.262
+}
