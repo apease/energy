@@ -1,0 +1,67 @@
+device,index,name,raw_format,decoding,unit,quantity,subject,sumo_unit,notes
+fx,0,port_address,XX,"01-10 = HUB port; 00 = connected directly, no HUB",,Identifier,Inverter,,
+fx,1,device_type,X,"2 = FX class, 5 = FXR class",,Identifier,Inverter,,"Includes VFX, GTFX, GVFX, FXR, VFXR"
+fx,2,inverter_current,XX,00-99 A; /2 if misc value 1,A AC,Current,ACOutput,Ampere,AC current delivered to loads from the batteries
+fx,3,charger_current,XX,00-99 A; /2 if misc value 1,A AC,Current,ACInput,Ampere,AC current taken from the AC input to charge the batteries
+fx,4,buy_current,XX,00-99 A; /2 if misc value 1,A AC,Current,ElectricalGrid,Ampere,AC current taken from the AC input for batteries and loads (GridImport)
+fx,5,ac_input_voltage,XXX,000-256 V; x2 if misc value 1,V AC,Voltage,ACInput,Volt,
+fx,6,ac_output_voltage,XXX,000-256 V; x2 if misc value 1,V AC,Voltage,ACOutput,Volt,
+fx,7,sell_current,XX,00-99 A; /2 if misc value 1,A AC,Current,ElectricalGrid,Ampere,AC current from the batteries to the AC input (GridExport)
+fx,8,operating_mode,XX,INV_MODE,,Category,Inverter,DeviceStateAttribute,
+fx,9,error_codes,XXX,FX_ERROR (additive bits),,Category,Inverter,DeviceStateAttribute,
+fx,10,ac_mode,XX,AC_MODE,,Category,ACInput,DeviceStateAttribute,
+fx,11,battery_voltage,XXX,x0.1 V (resolution 0.1/0.2/0.4 V for 12/24/48 V systems),V DC,Voltage,Battery,Volt,
+fx,12,misc,XXX,FX_MISC (additive bits),,Category,Inverter,DeviceStateAttribute,
+fx,13,warning_codes,XXX,FX_WARNING (additive bits),,Category,Inverter,DeviceStateAttribute,
+fx,14,checksum,XXX,"sum of all preceding digits, 000-999",,Checksum,,,Verify it and discard the record if it fails
+radian,0,port_address,XX,01-10; 00 = no HUB,,Identifier,Inverter,,
+radian,1,device_type,X,6 = Radian class (all GS variants),,Identifier,Inverter,,
+radian,2,l1_inverter_current,XX,00-99 A,A AC,Current,ACOutput,Ampere,
+radian,3,l1_charger_current,XX,00-99 A,A AC,Current,ACInput,Ampere,
+radian,4,l1_buy_current,XX,00-99 A,A AC,Current,ElectricalGrid,Ampere,
+radian,5,l1_sell_current,XX,00-99 A,A AC,Current,ElectricalGrid,Ampere,
+radian,6,l1_grid_input_voltage,XXX,000-256 V; x2 if misc value 128,V AC,Voltage,ElectricalGrid,Volt,Input terminals labelled GRID (AC1)
+radian,7,l1_gen_input_voltage,XXX,000-256 V; x2 if misc value 128,V AC,Voltage,EngineGenerator,Volt,Input terminals labelled GEN (AC2)
+radian,8,l1_output_voltage,XXX,000-256 V,V AC,Voltage,ACOutput,Volt,
+radian,9,l2_inverter_current,XX,00-99 A,A AC,Current,ACOutput,Ampere,L2 = second leg of split phase
+radian,10,l2_charger_current,XX,00-99 A,A AC,Current,ACInput,Ampere,
+radian,11,l2_buy_current,XX,00-99 A,A AC,Current,ElectricalGrid,Ampere,
+radian,12,l2_sell_current,XX,00-99 A,A AC,Current,ElectricalGrid,Ampere,
+radian,13,l2_grid_input_voltage,XXX,000-256 V; x2 if misc value 128,V AC,Voltage,ElectricalGrid,Volt,
+radian,14,l2_gen_input_voltage,XXX,000-256 V; x2 if misc value 128,V AC,Voltage,EngineGenerator,Volt,
+radian,15,l2_output_voltage,XXX,000-256 V,V AC,Voltage,ACOutput,Volt,
+radian,16,operating_mode,XX,INV_MODE,,Category,Inverter,DeviceStateAttribute,
+radian,17,error_codes,XXX,RADIAN_ERROR (additive bits),,Category,Inverter,DeviceStateAttribute,
+radian,18,ac_mode,XX,AC_MODE,,Category,ACInput,DeviceStateAttribute,
+radian,19,battery_voltage,XXX,x0.1 V (resolution 0.4 V on 48 V systems),V DC,Voltage,Battery,Volt,
+radian,20,misc,XXX,RADIAN_MISC (additive bits),,Category,Inverter,DeviceStateAttribute,
+radian,21,warning_codes,XXX,RADIAN_WARNING (additive bits),,Category,Inverter,DeviceStateAttribute,
+radian,22,checksum,XXX,"sum of all preceding digits, 000-999",,Checksum,,,
+cc,0,port_address,XX,01-10; 00 = no HUB,,Identifier,ChargeController,,
+cc,1,device_type,X,"3 = charge controller (FLEXmax, FM, MX60)",,Identifier,ChargeController,,
+cc,2,unused,00,always 00,,,,,
+cc,3,charger_current,XX,"00-99 A, whole amps; add field 7",A DC,Current,Battery,Ampere,DC current from the controller output to the batteries
+cc,4,pv_current,XX,00-99 A,A DC,Current,PhotovoltaicArray,Ampere,DC current from the array into the controller
+cc,5,pv_voltage,XXX,000-255 V,V DC,Voltage,PhotovoltaicArray,Volt,
+cc,6,daily_kwh,XXX,x0.1 kWh (000-999),kWh,Energy,ChargeController,KilowattHour,Reset at controller wake-up or every 24 h
+cc,7,charger_current_tenths,X,"x0.1 A, added to field 3 (not used by MX60)",A DC,Current,Battery,Ampere,
+cc,8,aux_mode,XX,CC_AUX_MODE; +64 when the AUX output is active,,Category,ChargeController,DeviceStateAttribute,MX60 uses only the first six modes
+cc,9,fault_codes,XXX,CC_FAULT (additive bits),,Category,ChargeController,DeviceStateAttribute,MX60: valid only above firmware 5.11
+cc,10,charger_mode,XX,CC_MODE,,Category,ChargeController,DeviceStateAttribute,
+cc,11,battery_voltage,XXX,x0.1 V,V DC,Voltage,Battery,Volt,
+cc,12,daily_ah,XXXX,0000-2000 Ah; 9999 = not available (MX60),Ah,ElectricCharge,ChargeController,AmpereHour,Reset at midnight
+cc,13,unused,000,always 000,,,,,
+cc,14,checksum,XXX,"sum of all preceding digits, 000-999",,Checksum,,,
+fndc,0,port_address,XX,01-10,,Identifier,BatteryMonitor,,
+fndc,1,device_type,X,4 = FLEXnet DC,,Identifier,BatteryMonitor,,
+fndc,2,shunt_a_current,XXXX,x0.1 A; negative if status value 8,A DC,Current,ShuntA,Ampere,Positive = into the battery
+fndc,3,shunt_b_current,XXXX,x0.1 A; negative if status value 16,A DC,Current,ShuntB,Ampere,
+fndc,4,shunt_c_current,XXXX,x0.1 A; negative if status value 32,A DC,Current,ShuntC,Ampere,
+fndc,5,extra_data_id,XX,FNDC_EXTRA type 0-13 (14-35 reserved); +64 = Extra Data is negative,,Identifier,BatteryMonitor,,"One slowly changing value per record, cycling through the types"
+fndc,6,extra_data,XXXXX,scaled per FNDC_EXTRA,,,,,
+fndc,7,battery_voltage,XXX,"x0.1 V, from the FN-DC sense wires",V DC,Voltage,Battery,Volt,
+fndc,8,state_of_charge,XXX,0-100 %,%,Ratio,Battery,stateOfCharge,
+fndc,9,shunt_enable,XXX,"three digits for shunts A, B, C: 0 = enabled, 1 = disabled",,Category,BatteryMonitor,DeviceStateAttribute,
+fndc,10,status_flags,XX,FNDC_STATUS (additive bits),,Category,BatteryMonitor,DeviceStateAttribute,
+fndc,11,battery_temperature,XX,degC = value - 10 (00-70 = -10..60 C); 99 = no sensor,degC,Temperature,Battery,CelsiusDegree,From the Remote Temperature Sensor
+fndc,12,checksum,XXX,"sum of all preceding digits, 000-999",,Checksum,,,

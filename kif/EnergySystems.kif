@@ -1,0 +1,1168 @@
+;; ===========================================================================
+;; EnergySystems.kif
+;;
+;; An ontology of small solar-plus-battery electric power systems (homes,
+;; cabins, boats, telecom sites) and the data their controllers report, as an
+;; extension of SUMO.  It supplies the terms needed to state readings from an
+;; OutBack MATE3 system controller as SUO-KIF facts: units (ampere hours,
+;; watt hours), devices (charge controllers, inverter/chargers, battery
+;; monitors, shunts, engine generators), battery state of charge, charge
+;; stages, inverter modes and input modes, and the fault and warning
+;; conditions those devices signal.  Field-by-field correspondences are in
+;; the data dictionary that accompanies this file (MATE3_Data_Dictionary.md,
+;; data/*.csv).
+;;
+;; Access to and use of these products is governed by the GNU General Public
+;; License <http://www.gnu.org/copyleft/gpl.html>.  By using these products,
+;; you agree to be bound by the terms of the GPL.
+;;
+;; Author: Adam Pease
+;;
+;; We ask that people using or referencing this work cite our primary paper
+;; and book:
+;;
+;; Niles, I., and Pease, A.  2001.  Towards a Standard Upper Ontology.  In
+;; Proceedings of the 2nd International Conference on Formal Ontology in
+;; Information Systems (FOIS-2001), Chris Welty and Barry Smith, eds,
+;; Ogunquit, Maine, October 17-19, 2001.  See also http://www.ontologyportal.org
+;;
+;; Pease, A., (2011). Ontology: A Practical Guide. Articulate Software Press,
+;; Angwin, CA. ISBN 978-1-889455-10-5.
+;;
+;; Requires: Merge.kif, Mid-level-ontology.kif, engineering.kif,
+;;   ElectricalEngineering.kif, Cars.kif (Charging, Charger,
+;;   LeadAcidWetBattery), HouseholdAppliances.kif (KilowattHour,
+;;   HouseUtilityAppliance), Economy.kif (SolarPowerGeneration).
+;;
+;; Measurement conventions (those of ElectricalEngineering.kif, plus):
+;;   (holdsDuring ?T (measure ?B (MeasureFn ?N Volt)))    battery terminal voltage
+;;   (holdsDuring ?T (measure ?X (MeasureFn ?N Ampere)))  ?X an ElectricTransmission
+;;   (holdsDuring ?T (stateOfCharge ?B ?N))               ?N a percentage, 0..100
+;;   (holdsDuring ?T (deviceState ?D ?ATTR))              modes, stages, faults
+;;
+;; Snapshot convention: first-order translations (TPTP FOF/TFF) drop every
+;; formula with a formula-valued argument, including all holdsDuring
+;; statements.  So each state rule below is given twice: once inside
+;; holdsDuring, for the temporal knowledge base, and once untimed, for
+;; reasoning over a single snapshot of a system.  In a snapshot the facts of
+;; one sample (or one summarised interval) are asserted without holdsDuring.
+;;
+;; Written with the help of a Frontier model LLM.
+;; ===========================================================================
+
+;; ---------------------------------------------------------------------------
+;; 1. Units of measure
+;; ---------------------------------------------------------------------------
+
+(instance AmpereHour CompositeUnitOfMeasure)
+(documentation AmpereHour EnglishWrittenLanguage "A &%UnitOfMeasure of electric
+charge: the charge carried by a current of one &%Ampere flowing for one
+&%HourDuration, equal to 3600 &%Coulombs.  Symbol: Ah.  The capacity of a
+&%Battery, and the charge that flows into or out of it in a day, are usually
+stated in &%AmpereHours.")
+(termFormat EnglishWrittenLanguage AmpereHour "ampere hour")
+(termFormat EnglishWrittenLanguage AmpereHour "amp hour")
+
+(equal
+  (MeasureFn ?NUMBER AmpereHour)
+  (MeasureFn
+    (MultiplicationFn ?NUMBER 3600) Coulomb))
+
+(=>
+  (equal ?QUANTITY
+    (MeasureFn ?NUMBER AmpereHour))
+  (instance ?QUANTITY TimeDependentQuantity))
+
+(instance WattHour UnitOfEnergy)
+(documentation WattHour EnglishWrittenLanguage "A &%UnitOfEnergy equal to the
+energy delivered by one &%Watt of power for one &%HourDuration, i.e. 3600
+&%Joules or one thousandth of a &%KilowattHour.  Symbol: Wh.")
+(termFormat EnglishWrittenLanguage WattHour "watt hour")
+
+(equal
+  (MeasureFn ?NUMBER WattHour)
+  (MeasureFn
+    (MultiplicationFn ?NUMBER 3600) Joule))
+
+(equal
+  (MeasureFn ?NUMBER KilowattHour)
+  (MeasureFn
+    (MultiplicationFn ?NUMBER 1000) WattHour))
+
+(instance VoltAmpere CompositeUnitOfMeasure)
+(documentation VoltAmpere EnglishWrittenLanguage "A &%UnitOfMeasure of the
+apparent power in an alternating-current circuit: the product of the rms
+&%Voltage in &%Volts and the rms &%Current in &%Amperes, whatever the phase
+angle between them.  Symbol: VA.  Apparent power is never less than the real
+power measured in &%Watts; the two are equal only when voltage and current are
+in phase.  The output rating of a &%PowerInverter is usually stated in
+&%VoltAmperes.")
+(termFormat EnglishWrittenLanguage VoltAmpere "volt ampere")
+
+(instance KilovoltAmpere CompositeUnitOfMeasure)
+(documentation KilovoltAmpere EnglishWrittenLanguage "A &%UnitOfMeasure of
+apparent power equal to 1000 &%VoltAmperes.  Symbol: kVA.  Generators and
+large inverters are usually rated in &%KilovoltAmperes.")
+(termFormat EnglishWrittenLanguage KilovoltAmpere "kilovolt ampere")
+
+(equal
+  (MeasureFn ?NUMBER KilovoltAmpere)
+  (MeasureFn
+    (MultiplicationFn ?NUMBER 1000) VoltAmpere))
+
+(instance VoltAmpereReactive CompositeUnitOfMeasure)
+(documentation VoltAmpereReactive EnglishWrittenLanguage "A &%UnitOfMeasure of
+reactive power in an alternating-current circuit: the part of the apparent
+power, measured in &%VoltAmperes, that moves back and forth between source and
+load each cycle without doing work.  Symbol: var.")
+(termFormat EnglishWrittenLanguage VoltAmpereReactive "volt ampere reactive")
+(termFormat EnglishWrittenLanguage VoltAmpereReactive "var")
+
+;; ---------------------------------------------------------------------------
+;; 2. Relations
+;; ---------------------------------------------------------------------------
+
+(instance stateOfCharge BinaryPredicate)
+(domain stateOfCharge 1 RechargeableBattery)
+(domain stateOfCharge 2 RealNumber)
+(documentation stateOfCharge EnglishWrittenLanguage "(&%stateOfCharge ?BATTERY
+?PERCENT) means that the charge stored in the &%RechargeableBattery ?BATTERY is
+?PERCENT percent of its full capacity (see &%ratedChargeCapacity): 100 when it
+is full and 0 when it is empty.  It changes over time, so it is normally
+stated inside &%holdsDuring.  A &%BatteryMonitor estimates it by counting the
+&%AmpereHours that flow into and out of the battery.")
+(termFormat EnglishWrittenLanguage stateOfCharge "state of charge")
+(format EnglishWrittenLanguage stateOfCharge "the state of charge of %1 is %n %2 percent")
+
+(=>
+  (stateOfCharge ?B ?N)
+  (and
+    (greaterThanOrEqualTo ?N 0)
+    (lessThanOrEqualTo ?N 100)))
+
+(=>
+  (holdsDuring ?T
+    (stateOfCharge ?B ?N))
+  (and
+    (greaterThanOrEqualTo ?N 0)
+    (lessThanOrEqualTo ?N 100)))
+
+(instance ratedChargeCapacity BinaryPredicate)
+(domain ratedChargeCapacity 1 Battery)
+(domain ratedChargeCapacity 2 PhysicalQuantity)
+(documentation ratedChargeCapacity EnglishWrittenLanguage "(&%ratedChargeCapacity
+?BATTERY ?QUANTITY) means that the manufacturer rates the &%Battery ?BATTERY
+to deliver the electric charge ?QUANTITY, usually stated in &%AmpereHours,
+when it is discharged from full to empty at a standard rate.")
+(termFormat EnglishWrittenLanguage ratedChargeCapacity "rated charge capacity")
+(format EnglishWrittenLanguage ratedChargeCapacity "the rated charge capacity of %1 is %n %2")
+
+(instance chargeStageTargetVoltage TernaryPredicate)
+(domain chargeStageTargetVoltage 1 Charger)
+(domain chargeStageTargetVoltage 2 ChargeStageAttribute)
+(domain chargeStageTargetVoltage 3 PhysicalQuantity)
+(documentation chargeStageTargetVoltage EnglishWrittenLanguage
+"(&%chargeStageTargetVoltage ?CHARGER ?STAGE ?VOLTAGE) means that ?CHARGER is
+set to hold the &%Battery it charges at ?VOLTAGE while it is in the charge
+stage ?STAGE.  Examples are the absorb, float and equalize voltages that a
+person sets on a &%SolarChargeController or an &%InverterCharger.  Setting
+the target too high overcharges the battery; setting it too low leaves the
+battery undercharged.")
+(termFormat EnglishWrittenLanguage chargeStageTargetVoltage "charge stage target voltage")
+(format EnglishWrittenLanguage chargeStageTargetVoltage "the target voltage of %1 in %2 is %n %3")
+
+(=>
+  (and
+    (chargeStageTargetVoltage ?C ?S ?V)
+    (instance ?B Battery)
+    (connected ?C ?B))
+  (hasPurpose ?C
+    (=>
+      (holdsDuring ?T
+        (deviceState ?C ?S))
+      (holdsDuring ?T
+        (measure ?B ?V)))))
+
+(instance lowBatteryCutOutVoltage BinaryPredicate)
+(domain lowBatteryCutOutVoltage 1 PowerInverter)
+(domain lowBatteryCutOutVoltage 2 PhysicalQuantity)
+(documentation lowBatteryCutOutVoltage EnglishWrittenLanguage
+"(&%lowBatteryCutOutVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER is set to
+stop inverting, and to signal &%LowBatteryVoltageFault, when the voltage of
+the &%Battery that feeds it stays below ?VOLTAGE for longer than a configured
+delay.  The cut-out protects the battery from damage by deep discharge.")
+(termFormat EnglishWrittenLanguage lowBatteryCutOutVoltage "low battery cut-out voltage")
+(format EnglishWrittenLanguage lowBatteryCutOutVoltage "the low battery cut-out voltage of %1 is %n %2")
+
+(instance maxMeasureDuring TernaryPredicate)
+(domain maxMeasureDuring 1 Object)
+(domain maxMeasureDuring 2 TimeInterval)
+(domain maxMeasureDuring 3 PhysicalQuantity)
+(documentation maxMeasureDuring EnglishWrittenLanguage "(&%maxMeasureDuring
+?OBJECT ?INTERVAL ?QUANTITY) means that ?QUANTITY is the greatest value, in
+its &%UnitOfMeasure, that &%measure gives for ?OBJECT at any time during the
+&%TimeInterval ?INTERVAL.  Daily and lifetime maxima reported by monitoring
+equipment, such as today's peak array voltage, are stated with this relation
+and the interval they cover.")
+(termFormat EnglishWrittenLanguage maxMeasureDuring "maximum measure during")
+(format EnglishWrittenLanguage maxMeasureDuring "the maximum measure of %1 during %2 is %n %3")
+
+(=>
+  (maxMeasureDuring ?O ?I
+    (MeasureFn ?N ?U))
+  (forall (?T ?M)
+    (=>
+      (and
+        (temporalPart ?T ?I)
+        (holdsDuring ?T
+          (measure ?O
+            (MeasureFn ?M ?U))))
+      (lessThanOrEqualTo ?M ?N))))
+
+(=>
+  (maxMeasureDuring ?O ?I
+    (MeasureFn ?N ?U))
+  (exists (?T)
+    (and
+      (temporalPart ?T ?I)
+      (holdsDuring ?T
+        (measure ?O
+          (MeasureFn ?N ?U))))))
+
+(instance minMeasureDuring TernaryPredicate)
+(domain minMeasureDuring 1 Object)
+(domain minMeasureDuring 2 TimeInterval)
+(domain minMeasureDuring 3 PhysicalQuantity)
+(documentation minMeasureDuring EnglishWrittenLanguage "(&%minMeasureDuring
+?OBJECT ?INTERVAL ?QUANTITY) means that ?QUANTITY is the least value, in its
+&%UnitOfMeasure, that &%measure gives for ?OBJECT at any time during the
+&%TimeInterval ?INTERVAL, such as today's lowest battery voltage.  It is the
+counterpart of &%maxMeasureDuring.")
+(termFormat EnglishWrittenLanguage minMeasureDuring "minimum measure during")
+(format EnglishWrittenLanguage minMeasureDuring "the minimum measure of %1 during %2 is %n %3")
+
+(=>
+  (minMeasureDuring ?O ?I
+    (MeasureFn ?N ?U))
+  (forall (?T ?M)
+    (=>
+      (and
+        (temporalPart ?T ?I)
+        (holdsDuring ?T
+          (measure ?O
+            (MeasureFn ?M ?U))))
+      (greaterThanOrEqualTo ?M ?N))))
+
+(=>
+  (minMeasureDuring ?O ?I
+    (MeasureFn ?N ?U))
+  (exists (?T)
+    (and
+      (temporalPart ?T ?I)
+      (holdsDuring ?T
+        (measure ?O
+          (MeasureFn ?N ?U))))))
+
+;; ---------------------------------------------------------------------------
+;; 3. Devices
+;; ---------------------------------------------------------------------------
+
+(subclass PhotovoltaicArray DCPowerSource)
+(subclass PhotovoltaicArray ElectricDevice)
+(documentation PhotovoltaicArray EnglishWrittenLanguage "A &%DCPowerSource made of
+one or more &%SolarPanels wired together, in series strings and parallel
+groups, so that they deliver their &%Electricity through one pair of
+conductors.  Its voltage and current depend on how much sunlight falls on
+it.  The highest voltage it reaches with no load, the open-circuit voltage,
+must stay below what the &%SolarChargeController it feeds can tolerate.  People
+mount arrays on the roofs of houses, cabins, boats and recreational vehicles,
+or on the ground, to charge batteries and power appliances from sunlight.")
+(termFormat EnglishWrittenLanguage PhotovoltaicArray "photovoltaic array")
+(termFormat EnglishWrittenLanguage PhotovoltaicArray "solar array")
+(termFormat EnglishWrittenLanguage PhotovoltaicArray "PV array")
+
+(=>
+  (instance ?A PhotovoltaicArray)
+  (exists (?P)
+    (and
+      (instance ?P SolarPanel)
+      (part ?P ?A))))
+
+(=>
+  (instance ?A PhotovoltaicArray)
+  (hasPurpose ?A
+    (exists (?G)
+      (and
+        (instance ?G SolarPowerGeneration)
+        (instrument ?G ?A)))))
+
+(typicalPart PhotovoltaicArray SolarBatteryPowerSystem)
+
+(subclass SolarChargeController Charger)
+(documentation SolarChargeController EnglishWrittenLanguage "A &%Charger that sits
+between a &%PhotovoltaicArray and a &%RechargeableBattery.  It regulates the
+current from the array so that the battery is charged fully but not
+overcharged, stepping through the charge stages &%BulkChargeStage,
+&%AbsorbChargeStage and &%FloatChargeStage, and staying in
+&%SilentChargeStage when the array produces too little to charge.  A person
+with solar panels uses it so that the battery bank of a home, cabin, boat or
+recreational vehicle is full by evening and lasts for years.")
+(termFormat EnglishWrittenLanguage SolarChargeController "solar charge controller")
+(termFormat EnglishWrittenLanguage SolarChargeController "charge controller")
+
+(=>
+  (instance ?C SolarChargeController)
+  (hasPurpose ?C
+    (exists (?CH ?A ?B)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?C)
+        (instance ?A PhotovoltaicArray)
+        (origin ?CH ?A)
+        (instance ?B RechargeableBattery)
+        (destination ?CH ?B)))))
+
+(typicalPart SolarChargeController SolarBatteryPowerSystem)
+
+(=>
+  (and
+    (instance ?C SolarChargeController)
+    (instance ?B RechargeableBattery)
+    (connected ?C ?B)
+    (instance ?H Human)
+    (uses ?B ?H))
+  (hasPurpose ?C
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?C)
+        (destination ?CH ?B)
+        (holdsDuring
+          (EndFn
+            (WhenFn ?CH))
+          (stateOfCharge ?B 100))))))
+
+(subclass MPPTChargeController SolarChargeController)
+(documentation MPPTChargeController EnglishWrittenLanguage "A
+&%SolarChargeController that continually adjusts the voltage at which it
+draws current from its &%PhotovoltaicArray so that the array delivers as much
+power, in &%Watts, as the sunlight allows (maximum power point tracking).  It
+converts the higher array voltage down to the battery voltage, so it can be
+fed by long strings of &%SolarPanels at a voltage well above that of the
+&%Battery.")
+(termFormat EnglishWrittenLanguage MPPTChargeController "MPPT charge controller")
+(termFormat EnglishWrittenLanguage MPPTChargeController "maximum power point tracking charge controller")
+
+(subclass InverterCharger PowerInverter)
+(subclass InverterCharger Charger)
+(documentation InverterCharger EnglishWrittenLanguage "A &%PowerInverter that
+is also a &%Charger.  It turns direct current from a &%Battery into
+alternating current for household loads.  When an AC source is present, such as
+the &%ElectricalGrid or an &%EngineGenerator, it can instead pass that source
+through to the loads (&%PassThroughMode) while charging the battery from it.
+Some models also send surplus energy to the grid (&%GridSellMode).
+Homeowners use one so that lights, a refrigerator and other appliances keep
+running from the batteries during a grid outage, or in a house with no grid
+connection at all.")
+(termFormat EnglishWrittenLanguage InverterCharger "inverter/charger")
+(termFormat EnglishWrittenLanguage InverterCharger "inverter charger")
+
+(=>
+  (instance ?IC InverterCharger)
+  (hasPurpose ?IC
+    (exists (?CH ?B)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?IC)
+        (instance ?B RechargeableBattery)
+        (destination ?CH ?B)))))
+
+(typicalPart InverterCharger SolarBatteryPowerSystem)
+
+(=>
+  (and
+    (instance ?IC InverterCharger)
+    (instance ?D HouseUtilityAppliance)
+    (powerComponent ?IC ?D))
+  (hasPurpose ?IC
+    (exists (?U ?H)
+      (and
+        (instance ?H Human)
+        (agent ?U ?H)
+        (instrument ?U ?D)))))
+
+(subclass CurrentShunt ResistorElement)
+(documentation CurrentShunt EnglishWrittenLanguage "A &%ResistorElement of very
+low and precisely known resistance, placed in series with a &%Battery, so that
+the small &%Voltage across it is proportional to the &%Current through it.  A
+&%BatteryMonitor reads that voltage to measure how many &%Amperes flow into or
+out of the battery, and its sign gives the direction.")
+(termFormat EnglishWrittenLanguage CurrentShunt "current shunt")
+(termFormat EnglishWrittenLanguage CurrentShunt "shunt")
+
+(typicalPart CurrentShunt BatteryMonitor)
+
+(subclass BatteryMonitor ElectricalMeter)
+(documentation BatteryMonitor EnglishWrittenLanguage "An &%ElectricalMeter that
+measures the &%Voltage of a &%RechargeableBattery and, through one or more
+&%CurrentShunts, the &%Current into and out of it.  By counting &%AmpereHours
+it estimates the battery's &%stateOfCharge and keeps daily totals of the
+energy put in and taken out.  A person reads it as a fuel gauge for the
+battery bank, to know how much stored energy remains before they should cut
+back their use or start a generator.")
+(termFormat EnglishWrittenLanguage BatteryMonitor "battery monitor")
+
+(=>
+  (instance ?M BatteryMonitor)
+  (hasPurpose ?M
+    (exists (?MEAS ?AG ?B ?N)
+      (and
+        (instance ?MEAS Measuring)
+        (instrument ?MEAS ?M)
+        (agent ?MEAS ?AG)
+        (instance ?B RechargeableBattery)
+        (patient ?MEAS ?B)
+        (holdsDuring
+          (EndFn
+            (WhenFn ?MEAS))
+          (knows ?AG
+            (stateOfCharge ?B ?N)))))))
+
+(typicalPart BatteryMonitor SolarBatteryPowerSystem)
+
+(=>
+  (and
+    (instance ?M BatteryMonitor)
+    (instance ?B RechargeableBattery)
+    (connected ?M ?B)
+    (instance ?H Human)
+    (uses ?B ?H))
+  (hasPurpose ?M
+    (exists (?N)
+      (knows ?H
+        (stateOfCharge ?B ?N)))))
+
+(subclass PowerSystemController ElectricDevice)
+(documentation PowerSystemController EnglishWrittenLanguage "An &%ElectricDevice
+that is connected by a communication bus to the &%InverterChargers,
+&%SolarChargeControllers and &%BatteryMonitors of a power system.  It shows
+their readings and states to a person, lets the person change their
+settings, coordinates them (for example, synchronizing charge stages), and
+reports their data over a &%ComputerNetwork.  It often includes an
+&%AutomaticGeneratorStartController.")
+(termFormat EnglishWrittenLanguage PowerSystemController "power system controller")
+(termFormat EnglishWrittenLanguage PowerSystemController "system controller")
+
+(typicalPart PowerSystemController SolarBatteryPowerSystem)
+
+(=>
+  (and
+    (instance ?SC PowerSystemController)
+    (instance ?D ElectricDevice)
+    (connected ?SC ?D)
+    (instance ?H Human)
+    (uses ?SC ?H))
+  (hasPurpose ?SC
+    (exists (?S)
+      (and
+        (instance ?S DeviceStateAttribute)
+        (knows ?H
+          (deviceState ?D ?S))))))
+
+(subclass EngineGenerator Generator)
+(documentation EngineGenerator EnglishWrittenLanguage "A &%Generator driven by an
+&%InternalCombustionEngine that burns a fuel such as gasoline, diesel or
+propane.  In a &%SolarBatteryPowerSystem it is the backup source that
+charges the batteries, through an &%InverterCharger, when sunlight is not
+enough, so that the people relying on the system are not left without
+electricity after several cloudy days.")
+(termFormat EnglishWrittenLanguage EngineGenerator "engine generator")
+(termFormat EnglishWrittenLanguage EngineGenerator "genset")
+
+(=>
+  (instance ?G EngineGenerator)
+  (exists (?E)
+    (and
+      (instance ?E InternalCombustionEngine)
+      (part ?E ?G))))
+
+(subclass AutomaticGeneratorStartController Controller)
+(documentation AutomaticGeneratorStartController EnglishWrittenLanguage "A
+&%Controller that starts an &%EngineGenerator when the &%Battery of a power
+system runs low (by &%Voltage or &%stateOfCharge), and stops it when the
+battery has been recharged.  It can also run the generator briefly on a
+schedule to keep its engine in working order.  It spares a person from
+watching the batteries and starting the generator by hand, often in the
+middle of the night.")
+(termFormat EnglishWrittenLanguage AutomaticGeneratorStartController "automatic generator start")
+(termFormat EnglishWrittenLanguage AutomaticGeneratorStartController "AGS")
+
+(=>
+  (and
+    (instance ?A AutomaticGeneratorStartController)
+    (instance ?G EngineGenerator)
+    (connected ?A ?G))
+  (hasPurpose ?A
+    (exists (?CH ?B)
+      (and
+        (instance ?CH Charging)
+        (origin ?CH ?G)
+        (instance ?B RechargeableBattery)
+        (destination ?CH ?B)
+        (holdsDuring
+          (WhenFn ?CH)
+          (deviceState ?G DeviceOn))))))
+
+(subclass SolarBatteryPowerSystem PhysicalSystem)
+(documentation SolarBatteryPowerSystem EnglishWrittenLanguage "A
+&%PhysicalSystem that supplies &%Electricity to a building, boat or site from
+a &%PhotovoltaicArray and stores it in one or more &%RechargeableBattery units, usually
+through a &%SolarChargeController and an &%InverterCharger.  It may also be
+connected to the &%ElectricalGrid or to an &%EngineGenerator.  People install
+one to have power where there is no grid, to keep power during grid outages,
+or to use less electricity from the grid.")
+(termFormat EnglishWrittenLanguage SolarBatteryPowerSystem "solar battery power system")
+(termFormat EnglishWrittenLanguage SolarBatteryPowerSystem "off-grid solar system")
+
+(=>
+  (instance ?S SolarBatteryPowerSystem)
+  (exists (?A ?B)
+    (and
+      (instance ?A PhotovoltaicArray)
+      (systemPart ?A ?S)
+      (instance ?B RechargeableBattery)
+      (systemPart ?B ?S))))
+
+;; ---------------------------------------------------------------------------
+;; 4. Energy flows
+;; ---------------------------------------------------------------------------
+
+(subclass GridImport ElectricTransmission)
+(documentation GridImport EnglishWrittenLanguage "An &%ElectricTransmission
+whose &%origin is an &%ElectricalGrid, i.e. electricity bought from the
+utility.  The 'buy current' reported by an &%InverterCharger is the
+&%measure, in &%Amperes, of such a transfer.")
+(termFormat EnglishWrittenLanguage GridImport "grid import")
+
+(=>
+  (instance ?X GridImport)
+  (exists (?G)
+    (and
+      (instance ?G ElectricalGrid)
+      (origin ?X ?G))))
+
+(subclass GridExport ElectricTransmission)
+(documentation GridExport EnglishWrittenLanguage "An &%ElectricTransmission
+whose &%destination is an &%ElectricalGrid, i.e. surplus electricity sold to
+the utility.  The 'sell current' reported by an &%InverterCharger is the
+&%measure, in &%Amperes, of such a transfer.")
+(termFormat EnglishWrittenLanguage GridExport "grid export")
+
+(=>
+  (instance ?X GridExport)
+  (exists (?G)
+    (and
+      (instance ?G ElectricalGrid)
+      (destination ?X ?G))))
+
+;; ---------------------------------------------------------------------------
+;; 5. Device states: charge stages, inverter modes, AC input, faults, warnings
+;; ---------------------------------------------------------------------------
+
+(subclass ChargeStageAttribute DeviceStateAttribute)
+(documentation ChargeStageAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that a &%Charger passes through while it charges a
+lead-acid or similar &%RechargeableBattery: &%BulkChargeStage,
+&%AbsorbChargeStage, &%FloatChargeStage, &%EqualizeChargeStage, and
+&%SilentChargeStage when it is not charging.")
+(termFormat EnglishWrittenLanguage ChargeStageAttribute "charge stage")
+
+(instance BulkChargeStage ChargeStageAttribute)
+(documentation BulkChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
+in which a &%Charger delivers as much &%Current as it can, or as its source
+allows, while the &%Voltage of the &%Battery rises toward the absorb target.
+The battery is roughly 80 percent charged at the end of this stage.")
+(termFormat EnglishWrittenLanguage BulkChargeStage "bulk")
+(termFormat EnglishWrittenLanguage BulkChargeStage "bulk charging")
+
+(instance AbsorbChargeStage ChargeStageAttribute)
+(documentation AbsorbChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
+in which a &%Charger holds the &%Battery at its absorb target voltage (see
+&%chargeStageTargetVoltage) while the charging &%Current tapers off, until
+the battery is full or a time limit expires.")
+(termFormat EnglishWrittenLanguage AbsorbChargeStage "absorb")
+(termFormat EnglishWrittenLanguage AbsorbChargeStage "absorption")
+
+(instance FloatChargeStage ChargeStageAttribute)
+(documentation FloatChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
+in which a &%Charger holds a full &%Battery at a lower float voltage, which
+supplies only enough &%Current to make up for self-discharge and loads,
+so that the battery stays full without being damaged.")
+(termFormat EnglishWrittenLanguage FloatChargeStage "float")
+
+(instance EqualizeChargeStage ChargeStageAttribute)
+(documentation EqualizeChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
+in which a &%Charger deliberately overcharges a flooded &%LeadAcidWetBattery
+for a set time, at a voltage above the absorb target, to mix its
+electrolyte and dissolve sulfate on its plates so that all of its cells
+reach the same charge.  It is a maintenance procedure that a person starts
+from time to time, and it is harmful to sealed batteries.")
+(termFormat EnglishWrittenLanguage EqualizeChargeStage "equalize")
+(termFormat EnglishWrittenLanguage EqualizeChargeStage "equalization")
+
+(instance SilentChargeStage ChargeStageAttribute)
+(documentation SilentChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
+of a &%Charger that is not charging, for example a &%SolarChargeController at
+night when its &%PhotovoltaicArray produces no power.")
+(termFormat EnglishWrittenLanguage SilentChargeStage "silent")
+(termFormat EnglishWrittenLanguage SilentChargeStage "not charging")
+
+(contraryAttribute BulkChargeStage AbsorbChargeStage FloatChargeStage
+  EqualizeChargeStage SilentChargeStage)
+
+(=>
+  (deviceState ?C SilentChargeStage)
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?C)))))
+
+(=>
+  (holdsDuring ?T
+    (deviceState ?C SilentChargeStage))
+  (holdsDuring ?T
+    (not
+      (exists (?CH)
+        (and
+          (instance ?CH Charging)
+          (instrument ?CH ?C))))))
+
+(subclass InverterModeAttribute DeviceStateAttribute)
+(documentation InverterModeAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that describe what a &%PowerInverter is doing with
+its alternating-current output: &%InvertingMode, &%InverterSearchMode,
+&%InverterSupportMode, &%GridSellMode or &%PassThroughMode.  An inverter that
+is switched off has &%DeviceOff instead.")
+(termFormat EnglishWrittenLanguage InverterModeAttribute "inverter mode")
+
+(instance InvertingMode InverterModeAttribute)
+(documentation InvertingMode EnglishWrittenLanguage "The &%InverterModeAttribute
+of a &%PowerInverter that is supplying its loads with alternating current
+made from the direct current of its &%Battery.")
+(termFormat EnglishWrittenLanguage InvertingMode "inverting")
+(termFormat EnglishWrittenLanguage InvertingMode "inverter on")
+
+(instance InverterSearchMode InverterModeAttribute)
+(documentation InverterSearchMode EnglishWrittenLanguage "The &%InverterModeAttribute
+of a &%PowerInverter that saves energy by sending only brief test pulses to
+its output until it detects a load, and then starts inverting.")
+(termFormat EnglishWrittenLanguage InverterSearchMode "search")
+
+(instance InverterSupportMode InverterModeAttribute)
+(documentation InverterSupportMode EnglishWrittenLanguage "The &%InverterModeAttribute
+of a &%PowerInverter that adds power from its &%Battery to the power it
+takes from an AC source, so that loads larger than the source can supply
+alone, or than its input current limit allows, can still run.")
+(termFormat EnglishWrittenLanguage InverterSupportMode "support")
+
+(instance GridSellMode InverterModeAttribute)
+(documentation GridSellMode EnglishWrittenLanguage "The &%InverterModeAttribute
+of a grid-connected &%PowerInverter that is sending surplus energy into the
+&%ElectricalGrid, i.e. taking part in a &%GridExport.")
+(termFormat EnglishWrittenLanguage GridSellMode "sell")
+(termFormat EnglishWrittenLanguage GridSellMode "selling")
+
+(instance PassThroughMode InverterModeAttribute)
+(documentation PassThroughMode EnglishWrittenLanguage "The &%InverterModeAttribute
+of a &%PowerInverter that connects its loads directly to its AC input source
+through an internal transfer relay, without inverting or charging.")
+(termFormat EnglishWrittenLanguage PassThroughMode "pass through")
+
+(contraryAttribute InvertingMode InverterSearchMode InverterSupportMode
+  GridSellMode PassThroughMode)
+
+(=>
+  (deviceState ?I GridSellMode)
+  (exists (?X)
+    (and
+      (instance ?X GridExport)
+      (instrument ?X ?I))))
+
+(=>
+  (holdsDuring ?T
+    (deviceState ?I GridSellMode))
+  (holdsDuring ?T
+    (exists (?X)
+      (and
+        (instance ?X GridExport)
+        (instrument ?X ?I)))))
+
+(instance ACInputInUse DeviceStateAttribute)
+(documentation ACInputInUse EnglishWrittenLanguage "The &%DeviceStateAttribute
+of an &%InverterCharger whose transfer relay has connected it to an AC
+source, such as the &%ElectricalGrid or an &%EngineGenerator, that is present
+and within limits (OutBack's 'AC Use').")
+(termFormat EnglishWrittenLanguage ACInputInUse "AC in use")
+
+(instance ACInputDropped DeviceStateAttribute)
+(documentation ACInputDropped EnglishWrittenLanguage "The &%DeviceStateAttribute
+of an &%InverterCharger that has disconnected from its AC source, because the
+source is missing or out of limits, or because a person told it to
+(OutBack's 'AC Drop').")
+(termFormat EnglishWrittenLanguage ACInputDropped "AC dropped")
+
+(contraryAttribute ACInputInUse ACInputDropped)
+
+(=>
+  (deviceState ?I PassThroughMode)
+  (deviceState ?I ACInputInUse))
+
+(=>
+  (holdsDuring ?T
+    (deviceState ?I PassThroughMode))
+  (holdsDuring ?T
+    (deviceState ?I ACInputInUse)))
+
+(subclass PowerSystemFaultAttribute DeviceStateAttribute)
+(documentation PowerSystemFaultAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that signal a fault in a device of a power system.
+A fault makes a &%PowerInverter stop inverting, or a &%Charger stop
+charging, until the fault clears.  Compare &%PowerSystemWarningAttribute,
+which signals a condition that does not stop the device.")
+(termFormat EnglishWrittenLanguage PowerSystemFaultAttribute "power system fault")
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?F PowerSystemFaultAttribute)
+    (deviceState ?I ?F))
+  (not
+    (deviceState ?I InvertingMode)))
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?F PowerSystemFaultAttribute)
+    (holdsDuring ?T
+      (deviceState ?I ?F)))
+  (holdsDuring ?T
+    (not
+      (deviceState ?I InvertingMode))))
+
+(instance LowACOutputVoltageFault PowerSystemFaultAttribute)
+(documentation LowACOutputVoltageFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a &%PowerInverter whose AC output &%Voltage has
+fallen too low, usually because the load is too large.")
+(termFormat EnglishWrittenLanguage LowACOutputVoltageFault "low AC output voltage")
+
+(instance StackingFault PowerSystemFaultAttribute)
+(documentation StackingFault EnglishWrittenLanguage "A &%PowerSystemFaultAttribute
+of a &%PowerInverter that is one of several working together (stacked) and
+has lost synchronization with, or detected misconfiguration of, the others.")
+(termFormat EnglishWrittenLanguage StackingFault "stacking error")
+
+(instance OverTemperatureFault PowerSystemFaultAttribute)
+(documentation OverTemperatureFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a device whose internal components have
+become too hot to operate safely.")
+(termFormat EnglishWrittenLanguage OverTemperatureFault "over temperature")
+
+(instance LowBatteryVoltageFault PowerSystemFaultAttribute)
+(documentation LowBatteryVoltageFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a &%PowerInverter whose &%Battery voltage has
+stayed below its &%lowBatteryCutOutVoltage, so that it stops inverting to
+protect the battery.")
+(termFormat EnglishWrittenLanguage LowBatteryVoltageFault "low battery")
+
+(instance HighBatteryVoltageFault PowerSystemFaultAttribute)
+(documentation HighBatteryVoltageFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a device whose &%Battery voltage is above the
+safe limit, often because a charger is misconfigured or has failed.")
+(termFormat EnglishWrittenLanguage HighBatteryVoltageFault "high battery")
+
+(instance PhaseLossFault PowerSystemFaultAttribute)
+(documentation PhaseLossFault EnglishWrittenLanguage "A &%PowerSystemFaultAttribute
+of a &%PowerInverter in a multi-phase system that has lost one of the phases
+it should be synchronized with.")
+(termFormat EnglishWrittenLanguage PhaseLossFault "phase loss")
+
+(instance ShortedOutputFault PowerSystemFaultAttribute)
+(documentation ShortedOutputFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a &%PowerInverter whose AC output is short
+circuited.")
+(termFormat EnglishWrittenLanguage ShortedOutputFault "shorted output")
+
+(instance ACBackfeedFault PowerSystemFaultAttribute)
+(documentation ACBackfeedFault EnglishWrittenLanguage "A &%PowerSystemFaultAttribute
+of a &%PowerInverter that detects alternating current fed into its output
+from elsewhere, typically from a miswired generator or utility connection.")
+(termFormat EnglishWrittenLanguage ACBackfeedFault "AC backfeed")
+
+(instance HighArrayVoltageFault PowerSystemFaultAttribute)
+(documentation HighArrayVoltageFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a &%SolarChargeController whose
+&%PhotovoltaicArray open-circuit voltage exceeds the controller's input
+limit, as can happen on very cold, bright mornings.  The controller stops
+charging to protect itself.")
+(termFormat EnglishWrittenLanguage HighArrayVoltageFault "high VOC")
+
+(instance ShortedBatteryTemperatureSensorFault PowerSystemFaultAttribute)
+(documentation ShortedBatteryTemperatureSensorFault EnglishWrittenLanguage "A
+&%PowerSystemFaultAttribute of a &%Charger whose battery temperature sensor
+reads as a short circuit, so it cannot compensate its charge voltages for
+temperature.")
+(termFormat EnglishWrittenLanguage ShortedBatteryTemperatureSensorFault "shorted battery temperature sensor")
+
+(subclass PowerSystemWarningAttribute DeviceStateAttribute)
+(documentation PowerSystemWarningAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that signal an abnormal condition in a device of a
+power system that does not by itself stop the device.  A person should
+look into it.  Compare &%PowerSystemFaultAttribute.")
+(termFormat EnglishWrittenLanguage PowerSystemWarningAttribute "power system warning")
+
+(disjoint PowerSystemWarningAttribute PowerSystemFaultAttribute)
+
+(instance ACInputFrequencyHighWarning PowerSystemWarningAttribute)
+(documentation ACInputFrequencyHighWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of an &%InverterCharger whose AC source
+&%frequency is above the acceptable range.")
+(termFormat EnglishWrittenLanguage ACInputFrequencyHighWarning "AC input frequency high")
+
+(instance ACInputFrequencyLowWarning PowerSystemWarningAttribute)
+(documentation ACInputFrequencyLowWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of an &%InverterCharger whose AC source
+&%frequency is below the acceptable range, as with a lightly loaded or
+poorly governed &%EngineGenerator.")
+(termFormat EnglishWrittenLanguage ACInputFrequencyLowWarning "AC input frequency low")
+
+(instance ACInputVoltageHighWarning PowerSystemWarningAttribute)
+(documentation ACInputVoltageHighWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of an &%InverterCharger whose AC source
+&%Voltage is above the acceptable range.")
+(termFormat EnglishWrittenLanguage ACInputVoltageHighWarning "input VAC high")
+
+(instance ACInputVoltageLowWarning PowerSystemWarningAttribute)
+(documentation ACInputVoltageLowWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of an &%InverterCharger whose AC source
+&%Voltage is below the acceptable range.")
+(termFormat EnglishWrittenLanguage ACInputVoltageLowWarning "input VAC low")
+
+(instance InputCurrentLimitExceededWarning PowerSystemWarningAttribute)
+(documentation InputCurrentLimitExceededWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of an &%InverterCharger whose loads and
+charger together draw more &%Current from the AC source than the input limit
+that a person has configured for it.")
+(termFormat EnglishWrittenLanguage InputCurrentLimitExceededWarning "buy amps above input size")
+
+(instance TemperatureSensorFailureWarning PowerSystemWarningAttribute)
+(documentation TemperatureSensorFailureWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of a device whose internal temperature sensor
+has failed.")
+(termFormat EnglishWrittenLanguage TemperatureSensorFailureWarning "temperature sensor failed")
+
+(instance CommunicationErrorWarning PowerSystemWarningAttribute)
+(documentation CommunicationErrorWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of a device that has lost communication with
+the &%PowerSystemController or with the other devices on its bus.")
+(termFormat EnglishWrittenLanguage CommunicationErrorWarning "communication error")
+
+(instance FanFailureWarning PowerSystemWarningAttribute)
+(documentation FanFailureWarning EnglishWrittenLanguage "A
+&%PowerSystemWarningAttribute of a device whose cooling fan has stopped, so
+that it will overheat at high load.")
+(termFormat EnglishWrittenLanguage FanFailureWarning "fan failure")
+
+;; ---------------------------------------------------------------------------
+;; 6. Inverter input modes
+;;
+;; Source: OutBack FXR Series Operator's Manual (900-0167-01-01 Rev A),
+;; "Description of AC Input Modes" and Table 2; OutBack application note
+;; "Using Inverter Input Modes for Smart Grid Management".  Radian and FXR
+;; inverters share the seven modes.
+;; ---------------------------------------------------------------------------
+
+(subclass InverterInputModeAttribute DeviceStateAttribute)
+(documentation InverterInputModeAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that a person selects on an &%InverterCharger to set
+how it treats the AC source on its input: whether it accepts a rough source,
+supports a weak one with battery power, sells to the &%ElectricalGrid,
+switches over quickly in an outage, stays off the grid, or keeps grid use
+near zero.  The modes are &%GeneratorInputMode, &%SupportInputMode,
+&%GridTiedInputMode, &%UPSInputMode, &%BackupInputMode, &%MiniGridInputMode
+and &%GridZeroInputMode.  An input mode is a setting that changes rarely,
+unlike an &%InverterModeAttribute, which reports what the inverter is doing
+moment to moment, and the input mode limits which &%InverterModeAttributes
+can occur.")
+(termFormat EnglishWrittenLanguage InverterInputModeAttribute "inverter input mode")
+(termFormat EnglishWrittenLanguage InverterInputModeAttribute "AC input mode")
+
+(instance inverterInputMode BinaryPredicate)
+(instance inverterInputMode SingleValuedRelation)
+(domain inverterInputMode 1 InverterCharger)
+(domain inverterInputMode 2 InverterInputModeAttribute)
+(documentation inverterInputMode EnglishWrittenLanguage "(&%inverterInputMode
+?INVERTER ?MODE) means that the &%InverterCharger ?INVERTER is handling the AC
+source on its currently selected input according to the
+&%InverterInputModeAttribute ?MODE.  An inverter with two inputs, such as a
+Radian with GRID and GEN inputs, has a mode configured for each input; this
+relation names the mode of the one in use.  Stacked inverters all follow the
+mode of their master inverter, whatever mode each slave has been set to.")
+(termFormat EnglishWrittenLanguage inverterInputMode "inverter input mode")
+(format EnglishWrittenLanguage inverterInputMode "the input mode of %1 is %n %2")
+
+;; Stated explicitly as well as by SingleValuedRelation, whose general axiom
+;; uses row variables and is not reliably selected by first-order provers.
+(=>
+  (and
+    (inverterInputMode ?I ?M1)
+    (inverterInputMode ?I ?M2))
+  (equal ?M1 ?M2))
+
+(instance GeneratorInputMode InverterInputModeAttribute)
+(documentation GeneratorInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger accepts AC sources
+with a rough or irregular waveform, such as a small &%EngineGenerator, and
+charges its &%Battery from them.  Fluctuations in the source pass through to
+the loads, and the inverter never sells to the grid.  The mode suits a cabin
+owner whose only AC source is an inexpensive generator; despite its name,
+neither the mode nor a generator requires the other.")
+(termFormat EnglishWrittenLanguage GeneratorInputMode "Generator input mode")
+
+(instance SupportInputMode InverterInputModeAttribute)
+(documentation SupportInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger adds power from
+its &%Battery whenever its loads draw more than the AC input current limit,
+so that a source too small for the loads, such as a small generator or a
+weak grid connection, can still run them.  This is the only input mode in
+which &%InverterSupportMode can occur.  A homeowner uses it to start a well
+pump or run a workshop tool from a generator that could not carry the load
+alone.  Sustained support drains the battery and can end in a
+&%LowBatteryVoltageFault.")
+(termFormat EnglishWrittenLanguage SupportInputMode "Support input mode")
+
+(instance GridTiedInputMode InverterInputModeAttribute)
+(documentation GridTiedInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger is
+grid-interactive: it powers loads from surplus renewable energy first and
+sells whatever is left over to the &%ElectricalGrid (&%GridSellMode).  This
+is the only input mode in which the inverter sells.  It needs the utility's
+permission, obeys the grid support settings of the interconnection standard,
+and is not offered on 12-volt FXR models.  A homeowner uses it to earn
+credit for surplus solar energy while keeping battery backup.")
+(termFormat EnglishWrittenLanguage GridTiedInputMode "Grid Tied input mode")
+
+(instance UPSInputMode InverterInputModeAttribute)
+(documentation UPSInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger stays fully active
+so that it can switch from the grid to its &%Battery with the fastest
+possible response when the grid fails.  It draws more idle power than the
+other modes, and &%InverterSearchMode is never used.  People choose it so
+that computers and audio or video equipment keep running through a grid
+outage without a glitch.")
+(termFormat EnglishWrittenLanguage UPSInputMode "UPS input mode")
+
+(instance BackupInputMode InverterInputModeAttribute)
+(documentation BackupInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger passes the grid
+or a generator through to its loads and keeps its &%Battery fully charged,
+switching to battery power only when the source fails.  It has none of the
+special functions of the other modes and less idle consumption than
+&%UPSInputMode.  It is the simple choice for a household that wants its
+lights and refrigerator to stay on during outages.")
+(termFormat EnglishWrittenLanguage BackupInputMode "Backup input mode")
+
+(instance MiniGridInputMode InverterInputModeAttribute)
+(documentation MiniGridInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger rejects the
+&%ElectricalGrid and runs from its &%Battery and renewable energy, connecting
+to the grid only when the battery voltage stays below a set point, and
+disconnecting again after a full charge cycle.  It works only when the
+renewable source is larger than the loads, and it conflicts with the system
+controller's high-battery transfer, grid-use-time and load-grid-transfer
+functions.  A homeowner uses it to live mostly off the grid while keeping
+the grid as a fallback.")
+(termFormat EnglishWrittenLanguage MiniGridInputMode "Mini Grid input mode")
+
+(instance GridZeroInputMode InverterInputModeAttribute)
+(documentation GridZeroInputMode EnglishWrittenLanguage "The
+&%InverterInputModeAttribute in which an &%InverterCharger stays connected to
+the &%ElectricalGrid but powers its loads from its &%Battery and renewable
+energy whenever the battery is above a depth-of-discharge voltage, so that
+grid use is kept near zero.  It neither charges the battery nor sells to
+the grid; the battery must be charged by a separate source such as a
+&%SolarChargeController.  A homeowner uses it to consume their own solar
+energy instead of buying grid power, where selling is not allowed.")
+(termFormat EnglishWrittenLanguage GridZeroInputMode "GridZero input mode")
+
+(contraryAttribute GeneratorInputMode SupportInputMode GridTiedInputMode
+  UPSInputMode BackupInputMode MiniGridInputMode GridZeroInputMode)
+
+;; The input modes are seven distinct settings.  The disequalities let a
+;; prover use the SingleValuedRelation axiom of inverterInputMode (SUO-KIF
+;; does not assume that different names denote different things).
+(not (equal GeneratorInputMode SupportInputMode))
+(not (equal GeneratorInputMode GridTiedInputMode))
+(not (equal GeneratorInputMode UPSInputMode))
+(not (equal GeneratorInputMode BackupInputMode))
+(not (equal GeneratorInputMode MiniGridInputMode))
+(not (equal GeneratorInputMode GridZeroInputMode))
+(not (equal SupportInputMode GridTiedInputMode))
+(not (equal SupportInputMode UPSInputMode))
+(not (equal SupportInputMode BackupInputMode))
+(not (equal SupportInputMode MiniGridInputMode))
+(not (equal SupportInputMode GridZeroInputMode))
+(not (equal GridTiedInputMode UPSInputMode))
+(not (equal GridTiedInputMode BackupInputMode))
+(not (equal GridTiedInputMode MiniGridInputMode))
+(not (equal GridTiedInputMode GridZeroInputMode))
+(not (equal UPSInputMode BackupInputMode))
+(not (equal UPSInputMode MiniGridInputMode))
+(not (equal UPSInputMode GridZeroInputMode))
+(not (equal BackupInputMode MiniGridInputMode))
+(not (equal BackupInputMode GridZeroInputMode))
+(not (equal MiniGridInputMode GridZeroInputMode))
+
+;; Selling happens only in Grid Tied mode.
+(=>
+  (deviceState ?I GridSellMode)
+  (not
+    (or
+      (inverterInputMode ?I GeneratorInputMode)
+      (inverterInputMode ?I SupportInputMode)
+      (inverterInputMode ?I UPSInputMode)
+      (inverterInputMode ?I BackupInputMode)
+      (inverterInputMode ?I MiniGridInputMode)
+      (inverterInputMode ?I GridZeroInputMode))))
+
+(=>
+  (holdsDuring ?T
+    (deviceState ?I GridSellMode))
+  (holdsDuring ?T
+    (not
+      (or
+        (inverterInputMode ?I GeneratorInputMode)
+        (inverterInputMode ?I SupportInputMode)
+        (inverterInputMode ?I UPSInputMode)
+        (inverterInputMode ?I BackupInputMode)
+        (inverterInputMode ?I MiniGridInputMode)
+        (inverterInputMode ?I GridZeroInputMode)))))
+
+;; Support happens only in Support mode.
+(=>
+  (deviceState ?I InverterSupportMode)
+  (not
+    (or
+      (inverterInputMode ?I GeneratorInputMode)
+      (inverterInputMode ?I GridTiedInputMode)
+      (inverterInputMode ?I UPSInputMode)
+      (inverterInputMode ?I BackupInputMode)
+      (inverterInputMode ?I MiniGridInputMode)
+      (inverterInputMode ?I GridZeroInputMode))))
+
+(=>
+  (holdsDuring ?T
+    (deviceState ?I InverterSupportMode))
+  (holdsDuring ?T
+    (not
+      (or
+        (inverterInputMode ?I GeneratorInputMode)
+        (inverterInputMode ?I GridTiedInputMode)
+        (inverterInputMode ?I UPSInputMode)
+        (inverterInputMode ?I BackupInputMode)
+        (inverterInputMode ?I MiniGridInputMode)
+        (inverterInputMode ?I GridZeroInputMode)))))
+
+;; GridZero never charges the battery.
+(=>
+  (inverterInputMode ?I GridZeroInputMode)
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?I)))))
+
+(=>
+  (holdsDuring ?T
+    (inverterInputMode ?I GridZeroInputMode))
+  (holdsDuring ?T
+    (not
+      (exists (?CH)
+        (and
+          (instance ?CH Charging)
+          (instrument ?CH ?I))))))
+
+(=>
+  (inverterInputMode ?I GridZeroInputMode)
+  (and
+    (not
+      (deviceState ?I BulkChargeStage))
+    (not
+      (deviceState ?I AbsorbChargeStage))
+    (not
+      (deviceState ?I FloatChargeStage))
+    (not
+      (deviceState ?I EqualizeChargeStage))))
+
+;; UPS mode never searches.
+(=>
+  (inverterInputMode ?I UPSInputMode)
+  (not
+    (deviceState ?I InverterSearchMode)))
+
+(=>
+  (holdsDuring ?T
+    (inverterInputMode ?I UPSInputMode))
+  (holdsDuring ?T
+    (not
+      (deviceState ?I InverterSearchMode))))
+
+;; ---------------------------------------------------------------------------
+;; 7. OutBack products
+;; ---------------------------------------------------------------------------
+
+(instance OutBackPower Corporation)
+(documentation OutBackPower EnglishWrittenLanguage "The &%Corporation that makes
+the OutBack Power line of off-grid and grid-interactive power electronics:
+&%InverterChargers, &%SolarChargeControllers, &%BatteryMonitors and the
+MATE3 &%PowerSystemController.")
+(termFormat EnglishWrittenLanguage OutBackPower "OutBack Power")
+
+(subclass OutBackMATE3 PowerSystemController)
+(manufacturer OutBackMATE3 OutBackPower)
+(documentation OutBackMATE3 EnglishWrittenLanguage "The OutBack MATE3 and MATE3s
+&%PowerSystemController.  It reports device data as a UDP data stream and
+through Modbus/TCP SunSpec registers, logs it to an SD card, and includes an
+&%AutomaticGeneratorStartController function.")
+(termFormat EnglishWrittenLanguage OutBackMATE3 "MATE3")
+
+(subclass OutBackFLEXmax MPPTChargeController)
+(manufacturer OutBackFLEXmax OutBackPower)
+(documentation OutBackFLEXmax EnglishWrittenLanguage "The OutBack FLEXmax family
+of &%MPPTChargeControllers (FLEXmax 60, 80, 100 and FM80 Extreme).")
+(termFormat EnglishWrittenLanguage OutBackFLEXmax "FLEXmax")
+
+(subclass OutBackFLEXnetDC BatteryMonitor)
+(manufacturer OutBackFLEXnetDC OutBackPower)
+(documentation OutBackFLEXnetDC EnglishWrittenLanguage "The OutBack FLEXnet DC
+&%BatteryMonitor, which reads up to three &%CurrentShunts.")
+(termFormat EnglishWrittenLanguage OutBackFLEXnetDC "FLEXnet DC")
+
+(subclass OutBackFXInverter InverterCharger)
+(manufacturer OutBackFXInverter OutBackPower)
+(documentation OutBackFXInverter EnglishWrittenLanguage "The OutBack FX and VFX
+families of &%InverterChargers.")
+(termFormat EnglishWrittenLanguage OutBackFXInverter "FX inverter")
+
+(subclass OutBackFXRInverter InverterCharger)
+(manufacturer OutBackFXRInverter OutBackPower)
+(documentation OutBackFXRInverter EnglishWrittenLanguage "The OutBack FXR family
+of &%InverterChargers, the successors to &%OutBackFXInverter.")
+(termFormat EnglishWrittenLanguage OutBackFXRInverter "FXR inverter")
+
+(subclass OutBackRadianInverter InverterCharger)
+(manufacturer OutBackRadianInverter OutBackPower)
+(documentation OutBackRadianInverter EnglishWrittenLanguage "The OutBack Radian
+(GS) family of split-phase &%InverterChargers, which have two AC inputs,
+normally one for the &%ElectricalGrid and one for an &%EngineGenerator.")
+(termFormat EnglishWrittenLanguage OutBackRadianInverter "Radian inverter")

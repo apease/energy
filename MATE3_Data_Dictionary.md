@@ -1,0 +1,377 @@
+# OutBack MATE3 Data Dictionary
+
+What data an OutBack MATE3 / MATE3s system controller exposes, how each field is encoded, what it means physically, and how each one maps to SUMO for reasoning in sigma-rs.
+
+| File | Contents |
+|---|---|
+| this document | Sources, the five ways the MATE3 gives out data, the Data Stream and SD-log record layouts, Modbus conventions, the SUMO mapping |
+| [reference/modbus_registers.md](reference/modbus_registers.md) | Every Modbus/SunSpec register (1,302 fields, 167 bit definitions), grouped by block, generated |
+| [data/modbus_registers.csv](data/modbus_registers.csv), [.json](data/modbus_registers.json) | The same registers, machine-readable, with role, aggregation, subject and SUMO columns |
+| [data/modbus_bitfields.csv](data/modbus_bitfields.csv) | Every bit or mask of every bitfield register |
+| [data/datastream_fields.csv](data/datastream_fields.csv), [data/datastream_codes.csv](data/datastream_codes.csv) | Data Stream / SD-log fields, and their code tables with the SUMO attribute for each code |
+| [kif/EnergySystems.kif](kif/EnergySystems.kif) | The SUMO extension: 73 new terms (section 5) |
+| [kif/WordNetMappingProposals.md](kif/WordNetMappingProposals.md) | WordNet mapping changes to make when the KIF file goes into SUMO |
+| [tools/build_dictionary.py](tools/build_dictionary.py) | Rebuilds everything in `data/` and `reference/` |
+
+---
+
+## 1. Sources and how far to trust them
+
+| Source (in `sources/`) | Used for | Status |
+|---|---|---|
+| `m3_datalog_app_note.pdf`: OutBack, *MATE3-Class System Display Data Logging References* (RF-GE-7/21/17; MATE3 firmware ≥ 2.7.16, all MATE3s) | Data Stream and SD-log record layouts and code tables (section 3) | **Authoritative.** Supersedes the open-source parsers used in the first draft. Section 3.7 lists where those parsers are wrong. |
+| `MATE3_Data_Use.pdf`: OutBack, *Guide To MATE3 Data Use* | HTTP interface (`app.js`, `Dev_status.cgi`, `CONFIG.XML`), SD and device logs, Data Stream setup | Authoritative. |
+| `OutBack.Power.SunSpec.Map.xlsx`: OutBack's register list for the MATE3 and AXS Port (revision history to 2019-07-29) | All Modbus data (section 4 and the generated reference) | **Authoritative.** It also ships in the `mate3` Python library (github.com/adamcharnock/mate3, commit 887d321). The script reports 10 internal inconsistencies, listed in section 4.4. |
+| `AXS_APP_NOTE.pdf`: OutBack, *SunSpec Data Blocks and the AXS Port* | Column meanings and block structure | Authoritative; the same content as the spreadsheet. |
+| `user_guide_FNDC.pdf`, `Outback manual.pdf` (FXR operator's manual), `Outback Controller Manual.pdf` (MATE3 Configuration Wizard pages), `input_modes_tech_note.pdf` | Meanings of charge factor, charge stages and inverter input modes | Background. These have no data formats. |
+
+## 2. The five ways a MATE3 gives out data
+
+| Transport | Direction | Content | Rate | Setup |
+|---|---|---|---|---|
+| **Modbus/TCP with SunSpec blocks** | poll, read and write | Everything: real-time values, daily and lifetime totals, all configuration, gateway settings, and commands (start or stop bulk, AGS, inverter mode) | you choose | Network settings: enable Modbus; port 502 by default (`OutBack_Modbus_Port`) |
+| **Data Stream** | push, one-way | One fixed-format status record per device (section 3) | about once a second | LOCK → (code 141) → Settings → System → Data Stream. It can go out the Ethernet port (UDP to a target IP and port) or the optional serial port. |
+| **HTTP** (the MATE3's built-in web server) | poll, read-only (except `CONFIG.XML`) | `http://<mate3>/` is the status web page. `http://<mate3>/app.js` is the JavaScript that builds it (**the app.js you asked about**), which OutBack offers "as a reference for extracting data". `http://<mate3>/Dev_status.cgi?&Port=0` returns JSON for every device, or a single port's device if you give its number (section 3.6). `http://<mate3>/CONFIG.XML` holds every setting of every device. | you choose | none (Firefox or Chrome) |
+| **SD-card data log** | file | The Data Stream records, one row per device per interval, with Date and Time columns added at the front ("Excel" mode) or without them ("Compact" mode). One CSV file per hour. | 1–60 s (`OutBack_SD_Card_Data_Log_Write_Interval`) | LOCK → Settings → MATE3 → Data Logging |
+| **Device data logs** | file, on request | Daily summaries kept inside the devices themselves: 128 days from a FLEXmax, 368 days from a FLEXnet DC (OutBack's MATE3 note; the FN-DC guide says 128). The MATE3 writes them to the SD card as CSV. | daily | LOCK → Main Menu → Device Data Logs |
+
+There is also OPTICS RE (OutBack's cloud service; its link statistics are in Modbus DID 64255), and the RS-232 serial protocol of the original MATE.
+
+**Notes on the extra sources**
+- `app.js` is not in `sources/`, because it lives on your MATE3. Fetch it with `curl http://<mate3-ip>/app.js -o sources/app.js`, and I can then document it field by field. It is the code behind the web page, so it reads the same `Dev_status.cgi` JSON as in section 3.6.
+- `CONFIG.XML` is plain XML, but it ends with a proprietary checksum. A file you edit by hand will be rejected unless OutBack regenerates the checksum, so use Modbus for writing settings.
+- The headers of the device data log CSVs are in the MATE3 manual (page 130 in OutBack's reference). That manual is not in `sources/`.
+
+**Recommendation for your system:** use Modbus as the source of record, because it is a superset of everything else and carries units and scale factors. Subscribe to the Data Stream as a 1 Hz heartbeat, and use the same parser to import old SD-card logs. Pull the device data logs once a month to keep the 128- and 368-day daily histories.
+
+---
+
+## 3. The Data Stream (also the SD-card log format)
+
+### 3.1 Framing
+
+- Each record is ASCII: comma-separated, **fixed-width, zero-padded** decimal fields. On the network, records are enclosed in `<` … `>`, and several can share a datagram.
+- Field 0 is the **port**: 01–10 for a HUB port, or **00 when the device is connected directly with no HUB**. Field 1 is the **device type**:
+
+| Type | Device | Length | Layout |
+|---|---|---|---|
+| 2 | FX class (FX, VFX, GTFX, GVFX) | 52 chars, 15 fields | 3.2 |
+| 5 | FXR class (FXR, VFXR) | 52 chars per OutBack | 3.2. One parser has seen 23-field records from FXRs, so **choose the layout by field count, not by type.** |
+| 6 | Radian class (all GS models) | 80 chars, 23 fields | 3.3 |
+| 3 | Charge controller (FLEXmax, FM, MX60) | 52 chars, 15 fields | 3.4 |
+| 4 | FLEXnet DC | 52 chars, 13 fields | 3.5 |
+
+- The **last field is a checksum**: the sum of every decimal digit before it, 000–999. For example, `00,2,00,00,00,119,000,00,00,000,01,254,008,000,033` has digit sum 33. Check it, and drop any record that fails.
+- **SD-card CSV rows** are the same records with `Date` (M/DD/YY) and `Time` (HH:MM:SS) columns first, in Excel mode. Compact mode leaves those two out. Timestamps use the MATE3 clock; set its time server (`OutBack_Time_Server_Name`).
+
+### 3.2 FX-class and FXR-class inverters (types 2 and 5)
+
+| # | Field | Decoding | Unit | About |
+|---|---|---|---|---|
+| 2 | inverter_current | 00–99 A | A AC | delivered to loads from the batteries |
+| 3 | charger_current | 00–99 A | A AC | taken from the AC input to charge |
+| 4 | buy_current | 00–99 A | A AC | taken from the AC input for batteries and loads (`GridImport`) |
+| 5 | ac_input_voltage | 000–256 V | V AC | AC input |
+| 6 | ac_output_voltage | 000–256 V | V AC | AC output |
+| 7 | sell_current | 00–99 A | A AC | from the batteries out through the AC input (`GridExport`) |
+| 8 | operating_mode | `INV_MODE` | enum | |
+| 9 | error_codes | `FX_ERROR` (bits, additive) | | |
+| 10 | ac_mode | `AC_MODE` | enum | |
+| 11 | battery_voltage | ×0.1 (resolution 0.1/0.2/0.4 V on 12/24/48 V systems) | V DC | battery |
+| 12 | misc | `FX_MISC` | bits | |
+| 13 | warning_codes | `FX_WARNING` | bits | |
+| 14 | checksum | | | |
+
+**230 V models:** when misc value 1 is set, *double* the voltages and *halve* all four currents (OutBack, Table 5).
+
+### 3.3 Radian-class inverter (type 6)
+
+| # | Field | # | Field |
+|---|---|---|---|
+| 2 | L1 inverter current (A) | 9 | L2 inverter current |
+| 3 | L1 charger current (A) | 10 | L2 charger current |
+| 4 | L1 buy current (A) | 11 | L2 buy current |
+| 5 | L1 sell current (A) | 12 | L2 sell current |
+| 6 | L1 grid input voltage (V, GRID = AC1) | 13 | L2 grid input voltage |
+| 7 | L1 gen input voltage (V, GEN = AC2) | 14 | L2 gen input voltage |
+| 8 | L1 output voltage (V) | 15 | L2 output voltage |
+| 16 | operating_mode `INV_MODE` | 19 | battery_voltage ×0.1 V |
+| 17 | error_codes `RADIAN_ERROR` | 20 | misc `RADIAN_MISC` |
+| 18 | ac_mode `AC_MODE` | 21 | warning_codes `RADIAN_WARNING` |
+| | | 22 | checksum |
+
+**230 V models:** when misc value **128** is set, double the grid and gen input voltages.
+
+### 3.4 Charge controller (type 3)
+
+| # | Field | Decoding | Unit | About |
+|---|---|---|---|---|
+| 2 | (unused) | 00 | | |
+| 3 | charger_current | whole amps; **add field 7** | A DC | into the battery |
+| 4 | pv_current | 00–99 | A DC | PV array |
+| 5 | pv_voltage | 000–255 | V DC | PV array |
+| 6 | daily_kwh | ×0.1 | kWh | reset at controller wake-up or every 24 h |
+| 7 | charger_current_tenths | ×0.1 (not used by MX60) | A | |
+| 8 | aux_mode | `CC_AUX_MODE`; +64 when the AUX output is active | | |
+| 9 | fault_codes | `CC_FAULT` (MX60: firmware > 5.11 only) | bits | |
+| 10 | charger_mode | `CC_MODE` | enum | |
+| 11 | battery_voltage | ×0.1 | V DC | battery |
+| 12 | daily_ah | 0000–2000; **9999 = not available (MX60)** | Ah | reset at midnight |
+| 13 | (unused) | 000 | | |
+| 14 | checksum | | | |
+
+### 3.5 FLEXnet DC battery monitor (type 4)
+
+| # | Field | Decoding | Unit |
+|---|---|---|---|
+| 2–4 | shunt A/B/C current | ×0.1; **negative when status value 8/16/32 is set** | A DC |
+| 5 | extra_data_id | type 0–13 (14–35 reserved); **+64 = Extra Data is negative** | |
+| 6 | extra_data | per `FNDC_EXTRA` | |
+| 7 | battery_voltage | ×0.1, from the sense wires | V DC |
+| 8 | state_of_charge | 0–100 | % |
+| 9 | shunt_enable | three digits for A, B, C: **0 = enabled, 1 = disabled** | |
+| 10 | status_flags | `FNDC_STATUS` | bits |
+| 11 | battery_temperature | °C = value − 10 (range −10 to 60 °C); **99 = no sensor** | °C |
+| 12 | checksum | | |
+
+**Multiplexed extra data.** Each record carries one slowly changing value, so a full set takes about 14 records. Keep the last value of each type with its timestamp.
+
+| Type | Value | Scale | Type | Value | Scale |
+|---|---|---|---|---|---|
+| 0 | accumulated Ah, shunt A | 1 | 7 | today's minimum SOC % | 1 |
+| 1 | accumulated kWh, shunt A | 0.01 | 8 | today's net input Ah | 1 |
+| 2 | accumulated Ah, shunt B | 1 | 9 | today's net output Ah | 1 |
+| 3 | accumulated kWh, shunt B | 0.01 | 10 | today's net input kWh | 0.01 |
+| 4 | accumulated Ah, shunt C | 1 | 11 | today's net output kWh | 0.01 |
+| 5 | accumulated kWh, shunt C | 0.01 | 12 | charge-factor-corrected net battery Ah | 1 |
+| 6 | days since full | 0.1 | 13 | charge-factor-corrected net battery kWh | 0.01 |
+
+### 3.6 HTTP `Dev_status.cgi` JSON
+
+This is the same data with names attached. OutBack's example (MATE3_Data_Use.pdf):
+
+```json
+{"devstatus": {"Sys_Time": 1312982830, "Sys_Batt_V": 24.5, "ports": [
+ {"Port":1,"Dev":"FX","Type":"120V","Inv_I":0,"Chg_I":0,"Buy_I":0,"Sell_I":0,"VAC_in":0,"VAC_out":119,
+  "Batt_V":24.8,"AC_mode":"NO AC","INV_mode":"Inverting","Warn":["none"],"Error":["none"],"AUX":"disabled"},
+ {"Port":2,"Dev":"CC","Type":"FM","Out_I":0.0,"In_I":0,"Batt_V":24.8,"In_V":1.2,"Out_kWh":0.0,"Out_AH":0,
+  "CC_mode":"Silent","Error":["none"],"Aux_mode":"Manual","AUX":"disabled"},
+ {"Port":3,"Dev":"FNDC","Enabled":["A","B"],"Shunt_A_I":-4.2,"Shunt_A_AH":-3,"Shunt_A_kWh":-0.060,
+  "Shunt_B_I":0.0,"Shunt_B_AH":0,"Shunt_B_kWh":0.000,"SOC":98,"Min_SOC":97,"Days_since_full":92.1,
+  "CHG_parms_met":false,"In_AH_today":6,"Out_AH_today":7,"In_kWh_today":0.160,"Out_kWh_today":0.170,
+  "Net_CFC_AH":-2,"Net_CFC_kWh":-0.060,"Batt_V":24.5,"Batt_temp":"23 C","Aux_mode":"auto","AUX":"disabled"}]}}
+```
+
+Each JSON key maps to a stream field:
+- **FX:** `Inv_I`, `Chg_I`, `Buy_I`, `Sell_I`, `VAC_in`, `VAC_out`, `Batt_V`, `AC_mode`, `INV_mode`, `Warn`, `Error`, `AUX` are fields 2–13. The values are already scaled, and the flags are decoded to text.
+- **CC:** `Out_I` = fields 3 + 7, `In_I` = 4, `In_V` = 5, `Out_kWh` = 6, `Out_AH` = 12.
+- **FNDC:** the `*_AH`, `*_kWh`, `Min_SOC`, `Days_since_full`, `*_today` and `Net_CFC_*` keys are the 14 extra-data values, already collected.
+
+`Sys_Time` is Unix seconds from the MATE3 clock. For a simple poller this endpoint is the easiest source, because it needs no checksums or demultiplexing. Its coverage is the same as the Data Stream's.
+
+### 3.7 Code tables
+
+These are also in [data/datastream_codes.csv](data/datastream_codes.csv), with a `sumo_attribute` column giving the `EnergySystems.kif` attribute that each code asserts.
+
+**`INV_MODE`**: 00 Inverter Off · 01 Search · 02 Inverter On · 03 Charge · 04 Silent · 05 Float · 06 Equalize · 07 Charger Off · 08 Support · 09 Sell Enabled · 10 Pass-through · 11 Slave Inverter On · 12 Slave Inverter Off · 14 Offset · 90 Inverter Error · 91 AGS Error · 92 Comm Error. Codes 11–14 are Radian only.
+
+**`AC_MODE`**: 00 No AC · 01 AC Drop (AC present but not accepted) · 02 AC Use.
+
+**`FX_ERROR`**: 1 Low Vac Output · 2 Stacking Error · 4 Over Temp · 8 Low Battery · 16 Phase Loss · 32 High Battery · 64 Shorted Output · 128 Backfeed.
+**`RADIAN_ERROR`**: the same, except **16 = Comm Fault**.
+
+**`FX_WARNING`**: 1 AC Input Freq High · 2 AC Input Freq Low · 4 Input Vac High · 8 Input Vac Low · 16 Buy Amps > Input size · 32 Temp Sensor Failed · 64 Comm Error (Shorted Relay Fault on an FX3048T with firmware 67) · 128 Fan Failure.
+**`RADIAN_WARNING`**: the same, except **64 = Phase Loss**.
+
+**`FX_MISC`**: 1 230 Vac unit · 128 AUX output ON · 2–64 reserved.
+**`RADIAN_MISC`**: 16 AUX output ON · 32 Relay output ON · 64 set = **AC2 (GEN) selected**, clear = AC1 (GRID) · 128 set = 230 Vac inverter · 1–8 reserved.
+
+**`CC_MODE`**: 00 Silent · 01 Float · 02 Bulk · 03 Absorb · 04 Equalize.
+**`CC_AUX_MODE`**: 00 Disabled · 01 Diversion · 02 Remote · 03 Manual · 04 Vent Fan · 05 PV Trigger · 06 Float · 07 Fault Output · 08 Night Light · 09 PWM Diversion · 10 Low Battery. Add 64 when the AUX output is active.
+**`CC_FAULT`**: 32 Shorted battery sensor · 64 Too hot · 128 High VOC. On the FLEXmax 100 and Extreme, also 8 Fault Input Active and 16 Over Temperature.
+
+**`FNDC_STATUS`**: 1 Charge parameters met · 2 Relay State · 4 Relay Mode · 8/16/32 Shunt A/B/C negative. OutBack's text contradicts itself on 2 and 4: it describes "Relay State" as manual/automatic and "Relay Mode" as open/closed. Both parsers read 2 as relay closed and 4 as manual mode. Confirm on your unit by toggling the relay from the MATE3.
+
+**Where the open-source parsers are wrong** (the first draft of this dictionary inherited these errors):
+- monitormate reads Radian misc 64 the wrong way round (it shows "AC1 selected" when the bit is set).
+- monitormate also invents a "60 Hz" bit (misc 8, which is reserved), and uses misc 1 as the Radian 230 V flag, where OutBack uses 128.
+- Both parsers give Radian the FX error and warning tables, which swaps Phase Loss and Comm Fault.
+- monitormate leaves FX current halving off by default. OutBack specifies it.
+
+---
+
+## 4. Modbus / SunSpec
+
+### 4.1 Blocks
+
+| DID | Block | Fields | What it holds |
+|---|---|---|---|
+| 1 | SunSpec Common | 8 | manufacturer, model, version, serial number, device address |
+| 101 / 102 / 103 | SunSpec Inverter, single, split or three phase | 63 each | standard SunSpec inverter view: AC A/V/W/VA/VAR/PF/Hz, energy, DC side, cabinet temperatures, state, vendor events |
+| 64110 | **OutBack** (the MATE3/AXS gateway itself) | 184 | firmware, network, e-mail, SD logging, time, AGS generator configuration, HUB info, battery and ambient temperatures, gateway errors |
+| 64111 | Charge Controller (real time) | 28 | battery and array V/A, W, charger state, today's and lifetime kWh/Ah, max values, FM80 FET and enclosure temperatures |
+| 64112 | Charge Controller Configuration | 78 | absorb, float, EQ and rebulk set points, MPPT, AUX modes, faults, serial number |
+| 64113 / 64114 | FX Inverter real time / configuration | 62 / 58 | |
+| 64115 | Split-phase Radian real time | 84 | per-leg currents and voltages, mode, flags, 6 internal temperatures, kWh by AC1/AC2 buy and sell, kW flows |
+| 64116 | Radian configuration (also used by FXR) | 75 | |
+| 64117 | Single-phase Radian real time (also used by FXR) | 72 | |
+| 64118 | FLEXnet DC real time | 80 | all shunt currents and accumulators, SOC, today's min/max SOC, net Ah/kWh, charge factor and efficiency, historical charge and discharge maxima |
+| 64119 | FLEXnet DC configuration | 38 | |
+| 64120 | OutBack System Control | 42 | **commands**: start/stop bulk or EQ, AC use/drop, inverter mode, grid-tie mode; global set points; AGS state and generator run history |
+| 64255 | OPTICS packet statistics | 58 | cloud-link diagnostics |
+| 1001–1433 | "UPS Inverters" point list | 413 | a flat list of relays, inputs and values for OutBack UPS products. It is not a SunSpec block, and the DIDs are point numbers. Ignore it unless you own one. |
+
+### 4.2 Reading the map
+
+1. Holding registers start at **40000**. Registers 40000–40001 hold `0x5375 0x6E53` ("SunS"). Each block that follows starts with `DID`, then `Length` (the number of registers after these two). A block with DID `0xFFFF` and length 0 ends the chain. Walk the chain once to learn the base address of every block.
+2. **Repeated blocks.** A system with three charge controllers has three DID-64111 blocks, so tell them apart by their `*_Port_number` field. Store `(DID, port)` as the device key, never the base address. Base addresses change when devices are added.
+3. **Offsets** in the dictionary are 1-based within the block, with `DID` at offset 1. The absolute address is the block base + offset − 1.
+4. **Scale factors.** A value's `scale_factor` column names an `*_SF` register in the same block. The engineering value is `raw × 10^SF`. Read SF registers once per session; they are constants. An `int16`/`uint16` value of `0x8000`/`0xFFFF` means "not implemented" (SunSpec convention).
+5. **Types:** `uint32` and `Address` use 2 registers, most-significant word first. `string (n)` is n ASCII bytes, 2 per register, padded with NUL.
+6. **Writing** requires `OutBack_Write_Password` to be written first. Never log the write-only password fields.
+
+### 4.3 Columns added in the machine-readable dictionary
+
+| Column | Meaning |
+|---|---|
+| `role` | `measurement` (sensed or derived physical value) · `setting` (R/W configuration) · `status` (read-only state, enum, firmware) · `status_flags` (bitfield) · `write_only` (passwords and commands) · `scale_factor` · `block_header` · `identity` (strings, serial numbers) · `constant` |
+| `aggregation` | for measurements: `instantaneous` · `daily_total` · `daily_min` / `daily_max` · `lifetime_total` · `lifetime_max` · `accumulated_since_reset` · `min/max_since_reset` · `elapsed_since_event` · `energy_counter` (kWh/Ah register whose reset policy the source does not state) |
+| `subject` | the physical thing the value is about: `Battery`, `PhotovoltaicArray`, `ACInput`, `ACOutput`, `ElectricalGrid`, `EngineGenerator`, `ShuntA/B/C`, `InternalComponent`, or the device itself. This is inferred from the field name, so **review it**. |
+| `quantity`, `unit_canonical`, `sumo_unit` | the physical dimension and unit; `*` marks a SUMO unit that does not exist yet |
+| `enum_values` | code → meaning, parsed from the description (97 fields) |
+| `bitfield` | true if `modbus_bitfields.csv` defines its bits |
+| `sumo_pattern` | a SUO-KIF template for asserting one reading (section 5) |
+| `source_note` | a problem in OutBack's spreadsheet (section 4.4) |
+
+### 4.4 Known defects in OutBack's map
+
+- `OutBack_Minor_Firmware_Number` gives End 6, but its size is 1. It is offset 5 only.
+- `OutBack_System_Name` gives End 191, but it is a string(60) of size 30 (offsets 167–196). The next field starts at 197, so the size is right and the End value is stale from before the 2018 revision.
+- `GSconfig_*` offsets 60–66 in DID 64116 have End = Start − 1, a copy slip in the sheet. Use Start and Size 1.
+- `CC_Lifetime_kAmp_Hours` gives units "Amps", but the value is kAh.
+- The `scale_factor` given for `CC_Array_Current` is the *power* SF, and for the CC temperatures it is the power SF rather than `CC_Temp_SF`. These look like OutBack errors, so verify them on a live unit.
+- `OB_Gen_Last_Run_Start_Time_GMT` is given in "Seconds" but is a **timestamp** (seconds since the epoch, GMT), not a duration.
+
+---
+
+
+---
+
+## 5. Mapping to SUMO
+
+The new terms are in [kif/EnergySystems.kif](kif/EnergySystems.kif). The file carries the standard SUMO header, and every term has `documentation` (with `&%` links that all resolve), a `termFormat`, and, for devices, the everyday human use that the term serves.
+
+### 5.1 Principles
+
+1. **Instances vs. readings.** Each device on the HUB is an instance, keyed by (DID, port) or by (device type, port) in the Data Stream, for example `CC4`, an instance of `OutBackFLEXmax`. Each reading becomes a fact about that instance, or about its battery, array, grid connection or generator. Field names are not SUMO terms.
+2. **Measurements** use SUMO's idiom, `(measure ?Thing (MeasureFn ?Value ?Unit))`. Following ElectricalEngineering.kif, a current is a measure of an `ElectricTransmission` (`GridImport`, `GridExport`, `Charging`) or of the battery. State of charge has its own relation, `stateOfCharge`.
+3. **Codes become attributes.** Each mode, stage, fault or warning code is asserted with `(deviceState ?Dev ?Attr)`, one fact per set bit. `contraryAttribute` makes the modes and the stages mutually exclusive, so contradictory data shows up as an inconsistency.
+4. **Aggregates carry their interval.** `daily_max` and `lifetime_max` values become `(maxMeasureDuring ?Thing ?Interval ?Q)`, and minima become `minMeasureDuring`.
+5. **Settings are targets.** For example, `(chargeStageTargetVoltage ?Charger AbsorbChargeStage (MeasureFn 58.4 Volt))` and `lowBatteryCutOutVoltage`, which you can compare with measured values.
+6. **Decoding metadata is never asserted**: scale factors, block headers, checksums, passwords.
+
+The `sumo_pattern` column of the register CSV and the `sumo_attribute` column of the codes CSV give the template for each field.
+
+### 5.2 Snapshots and time
+
+sigma-rs translates to first-order TPTP, which **drops every formula with a formula-valued argument**, including all `holdsDuring` statements. I confirmed this from the generated TPTP: neither a `holdsDuring` hypothesis nor a `holdsDuring` conjecture reached Vampire. The file therefore states each state rule twice:
+
+- inside `holdsDuring`, for the temporal record (the time-series knowledge base, or a higher-order prover);
+- untimed, for **snapshot reasoning**: assert one sample's facts (or one 5-minute summary's) without `holdsDuring` in a `--session`, ask, then discard.
+
+Snapshot reasoning is what the monitoring pipeline should use. It is fast, and each question is about the system as it is now.
+
+### 5.3 What's in EnergySystems.kif
+
+| Kind | Terms |
+|---|---|
+| Units | `AmpereHour` (= 3600 `Coulomb`), `WattHour` (= 3600 `Joule`; 1000 per `KilowattHour`), `VoltAmpere`, `KilovoltAmpere`, `VoltAmpereReactive` |
+| Relations | `stateOfCharge` (0–100), `ratedChargeCapacity`, `chargeStageTargetVoltage`, `lowBatteryCutOutVoltage`, `maxMeasureDuring`, `minMeasureDuring` |
+| Devices | `PhotovoltaicArray`, `SolarChargeController`, `MPPTChargeController`, `InverterCharger` (a `PowerInverter` and a `Charger`), `CurrentShunt`, `BatteryMonitor`, `PowerSystemController`, `EngineGenerator`, `AutomaticGeneratorStartController`, `SolarBatteryPowerSystem` |
+| Energy flows | `GridImport`, `GridExport` |
+| Charge stages | `ChargeStageAttribute`: `BulkChargeStage`, `AbsorbChargeStage`, `FloatChargeStage`, `EqualizeChargeStage`, `SilentChargeStage` |
+| Inverter modes | `InverterModeAttribute`: `InvertingMode`, `InverterSearchMode`, `InverterSupportMode`, `GridSellMode`, `PassThroughMode` (plus SUMO's `DeviceOff`); `ACInputInUse`, `ACInputDropped` |
+| Inverter input modes | `InverterInputModeAttribute`: `GeneratorInputMode`, `SupportInputMode`, `GridTiedInputMode`, `UPSInputMode`, `BackupInputMode`, `MiniGridInputMode`, `GridZeroInputMode`; relation `inverterInputMode` (single-valued: the mode of the input in use) |
+| Faults (10) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault` |
+| Warnings (8) | `PowerSystemWarningAttribute`: AC input frequency high/low, AC input voltage high/low, input current limit exceeded, temperature sensor failure, communication error, fan failure |
+| OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
+
+Rules include:
+- a fault on an inverter means it is not inverting;
+- pass-through implies AC in use;
+- input modes (FXR manual pp. 14–21): selling only in Grid Tied; support only in Support; GridZero never charges (no bulk, absorb, float or equalize); UPS never searches; one input mode at a time;
+- sell mode implies a `GridExport` with the inverter as instrument;
+- silent means not charging;
+- SOC is bounded to 0–100;
+- every `PhotovoltaicArray` has a `SolarPanel` part, and every `EngineGenerator` has an `InternalCombustionEngine` part;
+- purpose rules: a charge controller charges a battery from an array, a battery monitor lets a person know the SOC, an AGS starts the generator to charge the battery.
+
+### 5.4 Validation (2026-12-20)
+
+- **Syntax and semantics:** `sumo validate`, with the file loaded on top of the 52 CI constituents of full SUMO, reports **0 errors and 0 warnings** in `EnergySystems.kif`. The counts elsewhere were unchanged at 481 errors and 2,108 warnings.
+- **Terms and links:** every symbol used is defined, and all 90 `&%` links resolve.
+- **Prover tests** (Vampire subprocess, 30 s):
+
+| Test | Result |
+|---|---|
+| ∀x MPPTChargeController(x) → Charger(x) | Proved |
+| ∀x OutBackRadianInverter(x) → PowerInverter(x) ∧ Charger(x) | Proved |
+| Snapshot: FX inverter with `LowBatteryVoltageFault` ⊢ not `InvertingMode` | Proved |
+| Same without the fault (negative control) | Not proved (timeout), as it should be |
+| Radian with `OverTemperatureFault` and `InvertingMode` | Inconsistent, so the data is flagged |
+| `stateOfCharge Batt1 150` | Inconsistent, so it is flagged |
+| FXR in `PassThroughMode` ⊢ `ACInputInUse` | Proved |
+| Radian in `GridZeroInputMode` and `GridSellMode` | Inconsistent, so it is flagged |
+| Same in `GridTiedInputMode` (negative control) | Not proved (timeout), as it should be |
+| FXR in `GridSellMode` ⊢ not `GeneratorInputMode` | Proved |
+| FXR in `BackupInputMode` and `InverterSupportMode` | Inconsistent, so it is flagged |
+| Radian in `GridZeroInputMode` and `FloatChargeStage` | Inconsistent, so it is flagged |
+| Same in `SilentChargeStage` (negative control) | Not proved (timeout), as it should be |
+| FXR in `UPSInputMode` ⊢ not `InverterSearchMode` | Proved |
+| FXR with two input modes at once | Inconsistent, so it is flagged |
+| 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
+
+Two sigma-rs behaviours shaped how the rules are written:
+- **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.
+- **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
+
+**Contradiction audit (`sumo audit`, 2026-12-20).** It sampled all 158 sentences of the file against full SUMO, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). Neither run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
+
+### 5.5 Worked example: one charge-controller record
+
+Data Stream `04,3,00,22,14,086,034,4,00,000,02,528,0071,000,066` (the checksum is the digit sum, 66), as a snapshot:
+
+```lisp
+(instance CC4 OutBackFLEXmax)          (instance Batt1 RechargeableBattery)
+(instance PV1 PhotovoltaicArray)       (connected CC4 Batt1)  (connected PV1 CC4)
+(measure PV1 (MeasureFn 86 Volt))                 ; field 5
+(measure Batt1 (MeasureFn 52.8 Volt))             ; field 11 x 0.1
+(deviceState CC4 BulkChargeStage)                 ; field 10 = 02
+(exists (?C) (and (instance ?C Charging) (instrument ?C CC4) (destination ?C Batt1)
+                  (measure ?C (MeasureFn 22.4 Ampere))))   ; fields 3 + 7/10
+```
+
+These are rules you can state once and have checked against every snapshot. Examples: *a controller in bulk whose battery is already above its absorb `chargeStageTargetVoltage` is misbehaving*; *no AC input and SOC below the AGS threshold means the generator should be starting*.
+
+### 5.6 Pipeline (the "more capable app.js")
+
+```
+MATE3 ──Modbus/TCP poll (source of record)──┐
+      ──Data Stream 1 Hz (heartbeat)────────┼─► decoder (this dictionary: offsets, SF, checksums, codes)
+      ──Dev_status.cgi (simple fallback)────┤        │
+SD card / device data logs (backfill)───────┘        ▼
+                                  time-series store keyed by (device, port, field, t)
+                                         │                       │
+                                 dashboards / alerts      KIF emitter (sumo_pattern / sumo_attribute)
+                                                                 │  one snapshot per sample or 5-min summary
+                                                                 ▼
+                                             sigma-rs: sumo ask --session … -t <facts> <question>
+```
+
+### 5.7 Next steps
+
+- Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
+- `FXconfig_AC_Input_Type` on older FX units (0 = Grid, 1 = Gen, 2 = Grid Zero) is an input *type*, not one of the seven modes, so it isn't mapped yet.
+- Contradiction audit of `EnergySystems.kif` with `sumo audit`.
+- Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
+- `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.

@@ -1,0 +1,168 @@
+did,field_name,bit_name,mask,value,description
+64110,OutBack_Error,OutBack_Error_Write_High_Limit,0x0001,0x0001,High limit last write
+64110,OutBack_Error,OutBack_Error_Write_Low_Limit,0x0002,0x0002,Low limit last write
+64110,OutBack_Error,OutBack_Error_Write_Invalid,0x0004,0x0004,Last write invalid
+64110,OutBack_Error,OutBack_Error_DHCP_Failed,0x0008,0x0008,DHCP failed
+64110,OutBack_Error,OutBack_Error_DNS_Resolve_Failed,0x0010,0x0010,DNS resolve failure
+64110,OutBack_Error,OutBack_Error_SMTP_Authorization_Failed,0x0020,0x0020,SMTP authorization failed
+64110,OutBack_Error,OutBack_Error_SMTP_Send_Failed,0x0040,0x0040,SMTP send failed
+64110,OutBack_Error,OutBack_Error_FTP_Error,0x0080,0x0080,FTP Error
+64110,OutBack_Error,OutBack_Error_SD_Card_Error,0x0100,0x0100,SD-Card Error
+64110,OutBack_Error,OutBack_Error_SNTP_failure,0x0200,0x0200,SNTP failure
+64110,OutBack_Error,OutBack_Error_Write_While_Locked,0x0400,0x0400,Write while locked
+64110,OutBack_Error,OutBack_Error_Firmware_Update_Not_Supported,0x0800,0x0800,Device firmware updating not supported
+64110,OutBack_Error,OutBack_Error_Firmware_Update_File_Not_Found,0x1000,0x1000,Device firmware update file not found
+64110,OutBack_Error,OutBack_Error_Firmware_Update_File_Invalid,0x2000,0x2000,Device firmware update file invalid
+64110,OutBack_Error,OutBack_Error_Firmware_Update_Failure,0x4000,0x4000,Device firmware update failure
+64110,OutBack_Status,OutBack_Status_Firmware_Update_Complete,0x0001,0x0001,Firmware Update Complete
+64110,OutBack_Update_Device_Firmware_Port,OutBack_FW_Update_Port Number,0x00FF,N/A,Port Number
+64110,OutBack_Update_Device_Firmware_Port,OutBack_FW_Update_Update_Percentage,0xFF00,N/A,Firmware Update Percentage
+64115,GS_Split_Error_Flags,GS_Split_Error_Low_VAC,0x01,0x01,Low AC output voltage
+64115,GS_Split_Error_Flags,GS_Split_Error_Stacking_Error,0x02,0x02,Stacking error
+64115,GS_Split_Error_Flags,GS_Split_Error_Over_Temp,0x04,0x04,Over temperature error
+64115,GS_Split_Error_Flags,GS_Split_Error_Low_VDC,0x08,0x08,Low battery voltage
+64115,GS_Split_Error_Flags,GS_Split_Error_Phase_Loss,0x10,0x10,Phase loss
+64115,GS_Split_Error_Flags,GS_Split_Error_High_VDC,0x20,0x20,High battery voltage
+64115,GS_Split_Error_Flags,GS_Split_Error_AC_Shorted,0x40,0x40,AC output shorted
+64115,GS_Split_Error_Flags,GS_Split_Error_AC_Backfeed,0x80,0x80,AC backfeed
+64115,GS_Split_Warning_Flags,GS_Split_Warning_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64115,GS_Split_Warning_Flags,GS_Split_Warning_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64115,GS_Split_Warning_Flags,GS_Split_Warning_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64115,GS_Split_Warning_Flags,GS_Split_Warning_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64115,GS_Split_Warning_Flags,GS_Split_Warning_AC_Input_Current_Exceeds_Max,0x10,0x10,AC input current exceeds max
+64115,GS_Split_Warning_Flags,GS_Split_Warning_Temperature_Sensor_Bad,0x20,0x20,Temperature sensor bad
+64115,GS_Split_Warning_Flags,GS_Split_Warning_Communications_Error,0x40,0x40,Communications error
+64115,GS_Split_Warning_Flags,GS_Split_Warning_Cooling_Fan_Fault,0x80,0x80,Cooling fan fault
+64115,GS_Split_Sell_Status,GS_Split_Sell_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64115,GS_Split_Sell_Status,GS_Split_Sell_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64115,GS_Split_Sell_Status,GS_Split_Sell_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64115,GS_Split_Sell_Status,GS_Split_Sell_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64115,GS_Split_Sell_Status,GS_Split_Sell_Awaiting_Sell_Delay,0x10,0x10,Awaiting sell delay
+64115,GS_Split_Sell_Status,GS_Split_Sell_Disabled,0x20,0x20,Sell disabled
+64115,GS_Split_Sell_Status,GS_Split_Sell_Battery_Voltage_Less_Than_Target,0x40,0x40,Battery voltage less than target
+64117,GS_Single_Error_Flags,GS_Single_Error_Low_VAC,0x01,0x01,Low AC output voltage
+64117,GS_Single_Error_Flags,GS_Single_Error_Stacking_Error,0x02,0x02,Stacking error
+64117,GS_Single_Error_Flags,GS_Single_Error_Over_Temp,0x04,0x04,Over temperature error
+64117,GS_Single_Error_Flags,GS_Single_Error_Low_VDC,0x08,0x08,Low battery voltage
+64117,GS_Single_Error_Flags,GS_Single_Error_Phase_Loss,0x10,0x10,Phase loss
+64117,GS_Single_Error_Flags,GS_Single_Error_High_VDC,0x20,0x20,High battery voltage
+64117,GS_Single_Error_Flags,GS_Single_Error_AC_Shorted,0x40,0x40,AC output shorted
+64117,GS_Single_Error_Flags,GS_Single_Error_AC_Backfeed,0x80,0x80,AC backfeed
+64117,GS_Single_Warning_Flags,GS_Single_Warning_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64117,GS_Single_Warning_Flags,GS_Single_Warning_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64117,GS_Single_Warning_Flags,GS_Single_Warning_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64117,GS_Single_Warning_Flags,GS_Single_Warning_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64117,GS_Single_Warning_Flags,GS_Single_Warning_AC_Input_Current_Exceeds_Max,0x10,0x10,AC input current exceeds max
+64117,GS_Single_Warning_Flags,GS_Single_Warning_Temperature_Sensor_Bad,0x20,0x20,Temperature sensor bad
+64117,GS_Single_Warning_Flags,GS_Single_Warning_Communications_Error,0x40,0x40,Communications error
+64117,GS_Single_Warning_Flags,GS_Single_Warning_Cooling_Fan_Fault,0x80,0x80,Cooling fan fault
+64117,GS_Single_Sell_Status,GS_Single_Sell_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64117,GS_Single_Sell_Status,GS_Single_Sell_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64117,GS_Single_Sell_Status,GS_Single_Sell_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64117,GS_Single_Sell_Status,GS_Single_Sell_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64117,GS_Single_Sell_Status,GS_Single_Sell_Awaiting_Sell_Delay,0x10,0x10,Awaiting sell delay
+64117,GS_Single_Sell_Status,GS_Single_Sell_Disabled,0x20,0x20,Sell disabled
+64117,GS_Single_Sell_Status,GS_Single_Sell_Battery_Voltage_Less_Than_Target,0x40,0x40,Battery voltage less than target
+64113,FX_Error_Flags,FX_Error_Low_VAC,0x01,0x01,Low AC output voltage
+64113,FX_Error_Flags,FX_Error_Stacking_Error,0x02,0x02,Stacking error
+64113,FX_Error_Flags,FX_Error_Over_Temp,0x04,0x04,Over temperature error
+64113,FX_Error_Flags,FX_Error_Low_VDC,0x08,0x08,Low battery voltage
+64113,FX_Error_Flags,FX_Error_Phase_Loss,0x10,0x10,Phase loss
+64113,FX_Error_Flags,FX_Error_High_VDC,0x20,0x20,High battery voltage
+64113,FX_Error_Flags,FX_Error_AC_Shorted,0x40,0x40,AC output shorted
+64113,FX_Error_Flags,FX_Error_AC_Backfeed,0x80,0x80,AC backfeed
+64113,FX_Warning_Flags,FX_Warning_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64113,FX_Warning_Flags,FX_Warning_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64113,FX_Warning_Flags,FX_Warning_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64113,FX_Warning_Flags,FX_Warning_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64113,FX_Warning_Flags,FX_Warning_AC_Input_Current_Exceeds_Max,0x10,0x10,AC input current exceeds max
+64113,FX_Warning_Flags,FX_Warning_Temperature_Sensor_Bad,0x20,0x20,Temperature sensor bad
+64113,FX_Warning_Flags,FX_Warning_Communications_Error,0x40,0x40,Communications error
+64113,FX_Warning_Flags,FX_Warning_Cooling_Fan_Fault,0x80,0x80,Cooling fan fault
+64113,FX_Sell_Status,FX_Sell_AC_Input_Frequency_Too_High,0x01,0x01,AC input frequency too high
+64113,FX_Sell_Status,FX_Sell_AC_Input_Frequency_Too_Low,0x02,0x02,AC input frequency too low
+64113,FX_Sell_Status,FX_Sell_AC_Input_Voltage_Too_Low,0x04,0x04,AC input voltage too low
+64113,FX_Sell_Status,FX_Sell_AC_Input_Voltage_Too_High,0x08,0x08,AC input voltage too high
+64113,FX_Sell_Status,FX_Sell_Awaiting_Sell_Delay,0x10,0x10,Awaiting sell delay
+64113,FX_Sell_Status,FX_Sell_Disabled,0x20,0x20,Sell disabled
+64113,FX_Sell_Status,FX_Sell_Battery_Voltage_Less_Than_Target,0x40,0x40,Battery voltage less than target
+64113,FX_Sell_Status,FX_Sell_AC2_Selected,0x80,0x80,AC2 Selected
+64118,FN_Status_Flags,FN_Relay_Status,0x01,0x00,AUX Relay Disabled
+64118,FN_Status_Flags,FN_Relay_Status,0x01,0x01,AUX Relay Enabled
+64118,FN_Status_Flags,FN_Charged_Parms,0x02,0x00,Charged Parms Not Met
+64118,FN_Status_Flags,FN_Charged_Parms,0x02,0x02,Charged Parms Met
+64120,OB_Control_Status,OB_Charging_Absorb,0x0001,0x0001,Absorb Charging
+64120,OB_Control_Status,OB_Float_Charging,0x0002,0x0002,Float Charging
+64120,OB_Control_Status,OB_Inverter_AC_Input,0x0004,0x0004,Inverter AC Input Use
+64120,OB_Control_Status,OB_Inverter_AC_Input,0x0004,0x0000,Inverter AC Input Drop
+64120,OB_Control_Status,OB_Inverter_Off,0x0008,0x0008,Inverter Off
+64120,OB_Control_Status,OB_Inverter_Search_Mode,0x0010,0x0010,Inverter Search Mode
+64120,OB_Control_Status,OB_Inverter_On,0x0020,0x0020,Inverter On
+64120,OB_Control_Status,OB_Inverter_Grid-Tie,0x0040,0x0040,Inverter Grid-Tie Enabled
+64120,OB_Control_Status,OB_Inverter_Grid-Tie,0x0040,0x0000,Inverter Grid-Tie Disabled
+64120,OB_Control_Status,OB_Inverter_Charger_Disabled,0x0080,0x0080,Inverter Charger Off
+64120,OB_Control_Status,OB_Inverter_Charger_Auto_Mode,0x0100,0x0100,Inverter Charger Auto Mode
+64120,OB_Control_Status,OB_Inverter_Charger_Bulk_and_Float_Mode,0x0200,0x0200,Inverter Charger On
+64120,OB_Control_Status,OB_EQ_Charging,0x0400,0x0400,EQ Charging
+64120,OB_Control_Status,OB_Charging_Bulk,0x0800,0x0800,Bulk Charging
+64120,OB_Control_Status,OB_SD_Card_Present,0x1000,0x1000,SD Card Present
+64120,OB_Control_Status,OB_Replay_File_Present,0x2000,0x2000,Replay File Present
+64120,OB_Control_Status,OB_SD_Card_Error,0x4000,0x4000,SD Card Error
+64112,CCconfig_Faults,CC_Faults_Fault_Input_Active,0x0010,0x0010,EX80 Fault Input Active
+64112,CCconfig_Faults,CC_Faults_Shorted_Battery_Temp_sensor,0x0020,0x0020,Shorted Battery Temp sensor
+64112,CCconfig_Faults,CC_Faults_Over_Temp,0x0040,0x0040,Over Tempurature Fault
+64112,CCconfig_Faults,CC_Faults_VOC_Too_High,0x0080,0x0080,PV Input voltage too high
+101,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0002,High Battery Voltage
+101,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0000,Normal Battery Voltage
+101,I_Event_1,I_Event_1_AC_Input,0x0004,0x0004,AC Input Disconnected
+101,I_Event_1,I_Event_1_AC_Input,0x0004,0x0000,AC Input Connected
+101,I_Event_1,I_Event_1_Inverter,0x0040,0x0040,Inverter Off
+101,I_Event_1,I_Event_1_Inverter,0x0040,0x0000,Inverter On
+101,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0080,Inverter Over Temp
+101,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0000,Inverter Temp Normal
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0100,AC Input Over Frequency
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0000,AC Input Below High Frequency Limit
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0200,AC Input Under Frequency
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0000,AC Input Above Lower Frequency Limit
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0400,AC Input Over Voltage
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0000,AC Input Below High Voltage Limit
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0800,AC Input Under Voltage
+101,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0000,AC Input Above Lower Voltage Limit
+101,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x8000,Inverter Fan or Temp Sensor Failure
+101,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x0000,Inverter Hardware No Faults Detected
+102,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0002,High Battery Voltage
+102,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0000,Normal Battery Voltage
+102,I_Event_1,I_Event_1_AC_Input,0x0004,0x0004,AC Input Disconnected
+102,I_Event_1,I_Event_1_AC_Input,0x0004,0x0000,AC Input Connected
+102,I_Event_1,I_Event_1_Inverter,0x0040,0x0040,Inverter Off
+102,I_Event_1,I_Event_1_Inverter,0x0040,0x0000,Inverter On
+102,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0080,Inverter Over Temp
+102,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0000,Inverter Temp Normal
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0100,AC Input Over Frequency
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0000,AC Input Below High Frequency Limit
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0200,AC Input Under Frequency
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0000,AC Input Above Lower Frequency Limit
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0400,AC Input Over Voltage
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0000,AC Input Below High Voltage Limit
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0800,AC Input Under Voltage
+102,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0000,AC Input Above Lower Voltage Limit
+102,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x8000,Inverter Fan or Temp Sensor Failure
+102,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x0000,Inverter Hardware No Faults Detected
+103,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0002,High Battery Voltage
+103,I_Event_1,I_Event_1_Battery_Voltage,0x0002,0x0000,Normal Battery Voltage
+103,I_Event_1,I_Event_1_AC_Input,0x0004,0x0004,AC Input Disconnected
+103,I_Event_1,I_Event_1_AC_Input,0x0004,0x0000,AC Input Connected
+103,I_Event_1,I_Event_1_Inverter,0x0040,0x0040,Inverter Off
+103,I_Event_1,I_Event_1_Inverter,0x0040,0x0000,Inverter On
+103,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0080,Inverter Over Temp
+103,I_Event_1,I_Event_1_Inverter_Temp,0x0080,0x0000,Inverter Temp Normal
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0100,AC Input Over Frequency
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_High,0x0100,0x0000,AC Input Below High Frequency Limit
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0200,AC Input Under Frequency
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Freq_Low,0x0200,0x0000,AC Input Above Lower Frequency Limit
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0400,AC Input Over Voltage
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_High,0x0400,0x0000,AC Input Below High Voltage Limit
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0800,AC Input Under Voltage
+103,I_Event_1,I_Event_1_Inverter_AC_Input_Voltage_Low,0x0800,0x0000,AC Input Above Lower Voltage Limit
+103,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x8000,Inverter Fan or Temp Sensor Failure
+103,I_Event_1,I_Event_1_Inverter_Hardware_Failure,0x8000,0x0000,Inverter Hardware No Faults Detected

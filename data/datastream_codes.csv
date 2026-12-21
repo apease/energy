@@ -1,0 +1,120 @@
+table,code,meaning,sumo_attribute
+INV_MODE,0,Inverter Off,DeviceOff
+INV_MODE,1,Search,InverterSearchMode
+INV_MODE,2,Inverter On,InvertingMode
+INV_MODE,3,Charge,BulkChargeStage|AbsorbChargeStage
+INV_MODE,4,Silent,SilentChargeStage
+INV_MODE,5,Float,FloatChargeStage
+INV_MODE,6,Equalize,EqualizeChargeStage
+INV_MODE,7,Charger Off,
+INV_MODE,8,Support,InverterSupportMode
+INV_MODE,9,Sell Enabled,GridSellMode
+INV_MODE,10,Pass-through,PassThroughMode
+INV_MODE,11,Slave Inverter On (Radian),
+INV_MODE,12,Slave Inverter Off (Radian),
+INV_MODE,14,Offset (Radian),
+INV_MODE,90,Inverter Error,PowerSystemFaultAttribute
+INV_MODE,91,AGS Error,
+INV_MODE,92,Comm Error,CommunicationErrorWarning
+AC_MODE,0,No AC,ACInputDropped
+AC_MODE,1,AC Drop,ACInputDropped
+AC_MODE,2,AC Use,ACInputInUse
+FX_ERROR,1,Low Vac Output,LowACOutputVoltageFault
+FX_ERROR,2,Stacking Error,StackingFault
+FX_ERROR,4,Over Temp,OverTemperatureFault
+FX_ERROR,8,Low Battery,LowBatteryVoltageFault
+FX_ERROR,16,Phase Loss,PhaseLossFault
+FX_ERROR,32,High Battery,HighBatteryVoltageFault
+FX_ERROR,64,Shorted Output,ShortedOutputFault
+FX_ERROR,128,Backfeed,ACBackfeedFault
+RADIAN_ERROR,1,Low Vac Output,LowACOutputVoltageFault
+RADIAN_ERROR,2,Stacking Error,StackingFault
+RADIAN_ERROR,4,Over Temp,OverTemperatureFault
+RADIAN_ERROR,8,Low Battery,LowBatteryVoltageFault
+RADIAN_ERROR,16,Comm Fault,CommunicationErrorWarning
+RADIAN_ERROR,32,High Battery,HighBatteryVoltageFault
+RADIAN_ERROR,64,Shorted Output,ShortedOutputFault
+RADIAN_ERROR,128,Backfeed,ACBackfeedFault
+FX_WARNING,1,AC Input Freq High,ACInputFrequencyHighWarning
+FX_WARNING,2,AC Input Freq Low,ACInputFrequencyLowWarning
+FX_WARNING,4,Input Vac High,ACInputVoltageHighWarning
+FX_WARNING,8,Input Vac Low,ACInputVoltageLowWarning
+FX_WARNING,16,Buy Amps > Input size,InputCurrentLimitExceededWarning
+FX_WARNING,32,Temp Sensor Failed,TemperatureSensorFailureWarning
+FX_WARNING,64,Comm Error (FX3048T fw 67: Shorted Relay Fault),CommunicationErrorWarning
+FX_WARNING,128,Fan Failure,FanFailureWarning
+RADIAN_WARNING,1,AC Input Freq High,ACInputFrequencyHighWarning
+RADIAN_WARNING,2,AC Input Freq Low,ACInputFrequencyLowWarning
+RADIAN_WARNING,4,Input Vac High,ACInputVoltageHighWarning
+RADIAN_WARNING,8,Input Vac Low,ACInputVoltageLowWarning
+RADIAN_WARNING,16,Buy Amps > Input size,InputCurrentLimitExceededWarning
+RADIAN_WARNING,32,Temp Sensor Failed,TemperatureSensorFailureWarning
+RADIAN_WARNING,64,Phase Loss,PhaseLossFault
+RADIAN_WARNING,128,Fan Failure,FanFailureWarning
+FX_MISC,1,"230 Vac unit: double voltages, halve currents",
+FX_MISC,2,reserved,
+FX_MISC,4,reserved,
+FX_MISC,8,reserved,
+FX_MISC,16,reserved,
+FX_MISC,32,reserved,
+FX_MISC,64,reserved,
+FX_MISC,128,AUX output ON,
+RADIAN_MISC,1,reserved,
+RADIAN_MISC,2,reserved,
+RADIAN_MISC,4,reserved,
+RADIAN_MISC,8,reserved,
+RADIAN_MISC,16,AUX output ON,
+RADIAN_MISC,32,Relay output ON,
+RADIAN_MISC,64,"1 = AC2 (GEN) selected, 0 = AC1 (GRID) selected",
+RADIAN_MISC,128,"1 = 230 Vac inverter (double input voltages), 0 = 120 Vac",
+INPUT_MODE,-1,Disabled (scheduled-mode registers only),
+INPUT_MODE,0,Generator,GeneratorInputMode
+INPUT_MODE,1,Support,SupportInputMode
+INPUT_MODE,2,Grid Tied,GridTiedInputMode
+INPUT_MODE,3,UPS,UPSInputMode
+INPUT_MODE,4,Backup,BackupInputMode
+INPUT_MODE,5,Mini Grid,MiniGridInputMode
+INPUT_MODE,6,GridZero,GridZeroInputMode
+CC_MODE,0,Silent,SilentChargeStage
+CC_MODE,1,Float,FloatChargeStage
+CC_MODE,2,Bulk,BulkChargeStage
+CC_MODE,3,Absorb,AbsorbChargeStage
+CC_MODE,4,Equalize,EqualizeChargeStage
+CC_AUX_MODE,0,Disabled,
+CC_AUX_MODE,1,Diversion,
+CC_AUX_MODE,2,Remote,
+CC_AUX_MODE,3,Manual,
+CC_AUX_MODE,4,Vent Fan,
+CC_AUX_MODE,5,PV Trigger,
+CC_AUX_MODE,6,Float,
+CC_AUX_MODE,7,Fault Output,
+CC_AUX_MODE,8,Night Light,
+CC_AUX_MODE,9,PWM Diversion,
+CC_AUX_MODE,10,Low Battery,
+CC_AUX_MODE,64,+64: AUX output active,
+CC_FAULT,8,Fault Input Active (FLEXmax 100 / Extreme),
+CC_FAULT,16,Over Temperature (FLEXmax 100 / Extreme),OverTemperatureFault
+CC_FAULT,32,Shorted battery sensor,ShortedBatteryTemperatureSensorFault
+CC_FAULT,64,Too hot,OverTemperatureFault
+CC_FAULT,128,High VOC,HighArrayVoltageFault
+FNDC_STATUS,1,Charge parameters met,
+FNDC_STATUS,2,Relay State (note: OutBack's text swaps the meanings of 2 and 4; parsers read 2 = relay closed),
+FNDC_STATUS,4,"Relay Mode (parsers read 4 = manual, else automatic)",
+FNDC_STATUS,8,Shunt A values negative,
+FNDC_STATUS,16,Shunt B values negative,
+FNDC_STATUS,32,Shunt C values negative,
+FNDC_EXTRA,0,"Accumulated Ah, shunt A (x1, 0-65535)",
+FNDC_EXTRA,1,"Accumulated kWh, shunt A (x0.01)",
+FNDC_EXTRA,2,"Accumulated Ah, shunt B (x1)",
+FNDC_EXTRA,3,"Accumulated kWh, shunt B (x0.01)",
+FNDC_EXTRA,4,"Accumulated Ah, shunt C (x1)",
+FNDC_EXTRA,5,"Accumulated kWh, shunt C (x0.01)",
+FNDC_EXTRA,6,"Days since full (x0.1, 0-999.9)",
+FNDC_EXTRA,7,"Today's minimum SOC (%, 0-100)",
+FNDC_EXTRA,8,Today's net input Ah (x1),
+FNDC_EXTRA,9,Today's net output Ah (x1),
+FNDC_EXTRA,10,Today's net input kWh (x0.01),
+FNDC_EXTRA,11,Today's net output kWh (x0.01),
+FNDC_EXTRA,12,Charge factor corrected net battery Ah (x1),
+FNDC_EXTRA,13,Charge factor corrected net battery kWh (x0.01),
+FNDC_EXTRA,64,+64: value is negative,
