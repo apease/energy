@@ -403,10 +403,38 @@ SD card / device data logs (backfill)───────┘        ▼
                                              sigma-rs: sumo ask --session … -t <facts> <question>
 ```
 
-### 5.7 Next steps
+### 5.7 Recognizing devices from load power
+
+The MATE3 reports the total AC load, not the power of each device. [`loadid/`](loadid/README.md) makes a best guess at which household devices are running from that total. It states the guess with section 10 of `EnergySystems.kif`, and the per-class facts are in [`kif/ApplianceLoadProfiles.kif`](kif/ApplianceLoadProfiles.kif).
+
+- **Load power.** For each FX or FXR inverter, and for each leg of a Radian, the load current is fields `inverter_current` + `buy_current` − `charger_current` (§3.2–3.3). Multiplying it by `ac_output_voltage` gives power, which is summed over inverters and legs.
+- **Device knowledge.** [`data/appliance_load_profiles.json`](data/appliance_load_profiles.json) covers 53 SUMO device classes. That includes the powered appliance classes of `HouseholdAppliances.kif` that the sources give figures for (none of them covers a garbage disposer, food processor, food mixer, razor, foot spa or waffle iron), plus 11 new classes defined in section 10 (`CentralAirConditioner`, `WindowAirConditioner`, `HeatPump`, `ElectricWaterHeater`, `WellPump`, `SumpPump`, `SwimmingPoolPump`, `FurnaceBlower`, `Dehumidifier`, `ToasterOven`, `ElectricVehicleCharger`). For each class it gives:
+  - one of seven `ElectricLoadProfile`s: cyclic motor, thermostatic resistive, short block, multi-stage cycle, modulated electronic, always-on baseline, long constant block;
+  - its operating states, with power and duration ranges;
+  - its standby power and peak surge.
+
+  The figures come from [PowerCurves.txt](PowerCurves.txt) and the references it cites: Enphase, Blackstone, Sioux Valley Energy, Daft Logic, CWLP, Thief River Falls and Penn State. The Silicon Valley Power chart refused automated access. Power figures are sourced; most state durations are engineering estimates, as the JSON's `duration_basis` field says.
+- **Statements produced:**
+  - `(estimatedDeviceOperation ?DEVICE ?INTERVAL ?CONFIDENCE)` with a confidence from 0 to 1, deliberately not `deviceState`, because it is a guess;
+  - `(averageLoadPower ?SYSTEM ?INTERVAL ?WATTS)`;
+  - `(electricalLoadOf ?DEVICE ?SYSTEM)`;
+  - the interval's `BeginFn` and `EndFn` as SUMO dates.
+- **Accuracy is limited by whole-amp currents** (about 120 W per step). On a simulated 18-hour day with the example inventory, large or distinctive appliances were found accurately: oven, kettle, hair dryer, vacuum, toaster, well pump and dishwasher. Loads under about 150 W, and pairs of devices of similar power, were not. Per-inventory calibration (`loadid calibrate`) gives those guesses correspondingly low confidence.
+
+| KIF test (Vampire, 30 s) | Result |
+|---|---|
+| `(instance Fridge1 Refrigerator)` ⊢ `(loadProfile Fridge1 CyclicMotorLoadProfile)` | Proved |
+| Same, for `ShortBlockLoadProfile` (negative control) | Not proved (timeout), as it should be |
+| `estimatedDeviceOperation` with confidence 1.4 | Inconsistent, so it is flagged |
+| `averageLoadPower` of −50 W | Inconsistent, so it is flagged |
+| ∃ running range of `ElectricKettle` with a low end above 500 W, from the generated facts | Proved |
+| ∀x WellPump(x) → Pump(x) ∧ ElectricDevice(x) | Proved |
+
+### 5.8 Next steps
 
 - Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
 - `FXconfig_AC_Input_Type` on older FX units (0 = Grid, 1 = Gen, 2 = Grid Zero) is an input *type*, not one of the seven modes, so it isn't mapped yet.
-- Contradiction audit of `EnergySystems.kif` with `sumo audit`.
+- Contradiction audit of `EnergySystems.kif` sections 8–10 and `ApplianceLoadProfiles.kif` with `sumo audit`.
+- Use a FLEXnet DC shunt on the inverter cable (0.1 A at battery voltage, about 5 W) as a finer second measure of load in `loadid`.
 - Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
 - `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.

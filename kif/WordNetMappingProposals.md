@@ -12,6 +12,9 @@ These changes apply to `~/workspace/sumo/WordNetMappings/WordNetMappings30-noun.
 | 02961225 | car battery, automobile battery | a lead-acid storage battery in a motor vehicle | `&%Device+` | `&%LeadAcidBattery+` | The gloss makes it a kind of lead-acid battery. |
 | 02991048 | cell, electric cell | a device that delivers an electric current as the result of a chemical reaction | `&%EngineeringComponent+` | `&%BatteryCell=` | The new term is exactly this. |
 | 04540761 | voltaic cell, galvanic cell, primary cell | an electric cell that cannot be recharged | `&%EngineeringComponent+` | `&%BatteryCell+` | A kind of battery cell. |
+| 03509608 | heat pump | apparatus that extracts heat from a liquid at a higher temperature than its surroundings | `&%Machine+` | `&%HeatPump=` | The new term is this device. |
+| 04354487 | sump pump | a suction pump for removing liquid from a sump | `&%Device+` | `&%SumpPump=` | The new term is this device. |
+| 04442441 | toaster oven | a small electric oven for toasting or warming food | `&%Device+` | `&%ToasterOven=` | The new term is this device. |
 
 ## Checked, no change proposed
 
@@ -33,3 +36,10 @@ WordNet 3.0 has no synsets for uninterruptible power supply, mini grid, backup p
 - **nicad** (03823312) and **nickel-iron battery** (03823673) have no new terms.
 - WordNet has no synsets for lithium-ion, LiFePO4, AGM, gel or VRLA batteries, or for equalization.
 - No synsets exist for battery management system, state of health, cell balancing or contactor.
+
+## Load-profile terms (added later)
+
+- **water heater** (04560113) stays `&%WaterHeater=`; `ElectricWaterHeater` is narrower.
+- **air conditioner** (02686379) stays `&%AirConditioner=`; `CentralAirConditioner` and `WindowAirConditioner` are narrower.
+- **electric heater** and **space heater** stay `&%RoomHeater+`; **blower** (a device producing a current of air) stays `&%Aerator+`, broader than `FurnaceBlower`.
+- WordNet has no synsets for dehumidifier, well pump, pool pump, EV charger, or load profiles.

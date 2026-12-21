@@ -2001,3 +2001,327 @@ little energy is lost.")
         (equal ?C1 ?C2)))))
 
 (disjoint PassiveCellBalancing ActiveCellBalancing)
+
+;; ---------------------------------------------------------------------------
+;; 10. Electrical loads and their power usage profiles
+;;
+;; The vocabulary for relating household devices to the shape of their power
+;; draw over time, and for stating which devices a load-recognition program
+;; estimates were running.  The per-device facts (running, stage, standby and
+;; peak power of each appliance class) are generated from
+;; data/appliance_load_profiles.json into kif/ApplianceLoadProfiles.kif.
+;; Powers are plain numbers of Watts, so that a prover can compare them.
+;; ---------------------------------------------------------------------------
+
+(subclass ElectricLoadProfile RelationalAttribute)
+(documentation ElectricLoadProfile EnglishWrittenLanguage "The class of
+&%Attributes that describe the shape of the power an electrical device draws
+over time while it operates.  Recognizing these shapes in a measurement of a
+building's total power is how the devices that are running can be guessed
+without metering each one (see &%estimatedDeviceOperation).")
+(termFormat EnglishWrittenLanguage ElectricLoadProfile "electric load profile")
+(termFormat EnglishWrittenLanguage ElectricLoadProfile "power usage profile")
+
+(instance CyclicMotorLoadProfile ElectricLoadProfile)
+(documentation CyclicMotorLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of a motor or compressor that switches itself on and off
+to hold a temperature or pressure, such as a &%Refrigerator, an
+&%AirConditioner or a &%WellPump: a repeating square wave whose every start
+has a surge of two to three times the running power lasting under a
+second.")
+(termFormat EnglishWrittenLanguage CyclicMotorLoadProfile "cyclic motor load")
+
+(instance ThermostaticResistiveLoadProfile ElectricLoadProfile)
+(documentation ThermostaticResistiveLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of a resistive heating element that draws its full rated
+power until it reaches a set temperature and then switches fully on and off,
+often every 30 seconds to 2 minutes, to hold it, such as an &%ElectricOven or
+a &%FabricIron: a long first block followed by flat-topped pulses.")
+(termFormat EnglishWrittenLanguage ThermostaticResistiveLoadProfile "thermostatic resistive load")
+
+(instance ShortBlockLoadProfile ElectricLoadProfile)
+(documentation ShortBlockLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of a device that a person runs for a few minutes at
+nearly constant power, such as a &%Microwave, an &%ElectricKettle or a
+&%HairDryer: a single short rectangular block.")
+(termFormat EnglishWrittenLanguage ShortBlockLoadProfile "short block load")
+
+(instance MultiStageCycleLoadProfile ElectricLoadProfile)
+(documentation MultiStageCycleLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of an appliance that runs a fixed program of motor, pump
+and heater stages, such as a &%Dishwasher, a &%ClothesWashingMachine or a
+&%ClothesDryer: a stepped profile whose stages (see &%typicalStagePowerRange)
+follow each other in order.")
+(termFormat EnglishWrittenLanguage MultiStageCycleLoadProfile "multi-stage cycle load")
+
+(instance ModulatedElectronicLoadProfile ElectricLoadProfile)
+(documentation ModulatedElectronicLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of electronics with a switch-mode power supply whose draw
+ripples quickly and irregularly with activity, such as a &%TelevisionSet with
+screen brightness or a &%PersonalComputer with processor load.")
+(termFormat EnglishWrittenLanguage ModulatedElectronicLoadProfile "modulated electronic load")
+
+(instance AlwaysOnBaselineLoadProfile ElectricLoadProfile)
+(documentation AlwaysOnBaselineLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of a device that draws a small, nearly constant power 24
+hours a day, such as a &%NetworkRouter.  Such loads make up the baseline under
+every other load.")
+(termFormat EnglishWrittenLanguage AlwaysOnBaselineLoadProfile "always-on baseline load")
+
+(instance LongConstantBlockLoadProfile ElectricLoadProfile)
+(documentation LongConstantBlockLoadProfile EnglishWrittenLanguage "The
+&%ElectricLoadProfile of a device that draws a steady power for a long time
+once switched on, such as a &%LightBulb, a &%CeilingFan or an
+&%ElectricVehicleCharger.")
+(termFormat EnglishWrittenLanguage LongConstantBlockLoadProfile "long constant block load")
+
+(instance typicalLoadProfile BinaryPredicate)
+(domainSubclass typicalLoadProfile 1 Device)
+(domain typicalLoadProfile 2 ElectricLoadProfile)
+(documentation typicalLoadProfile EnglishWrittenLanguage "(&%typicalLoadProfile
+?CLASS ?PROFILE) means that a device of the subclass ?CLASS of &%Device
+typically draws power with the shape &%ElectricLoadProfile ?PROFILE when it
+operates.")
+(termFormat EnglishWrittenLanguage typicalLoadProfile "typical load profile")
+(format EnglishWrittenLanguage typicalLoadProfile "the typical load profile of %1 is %n %2")
+
+(instance loadProfile BinaryPredicate)
+(domain loadProfile 1 Device)
+(domain loadProfile 2 ElectricLoadProfile)
+(documentation loadProfile EnglishWrittenLanguage "(&%loadProfile ?DEVICE
+?PROFILE) means that the &%Device ?DEVICE draws power with the shape
+?PROFILE.  It follows from the &%typicalLoadProfile of its class.")
+(termFormat EnglishWrittenLanguage loadProfile "load profile")
+(format EnglishWrittenLanguage loadProfile "the load profile of %1 is %n %2")
+
+(=>
+  (and
+    (instance ?D ?CLASS)
+    (typicalLoadProfile ?CLASS ?P))
+  (loadProfile ?D ?P))
+
+(instance typicalRunningPowerRange TernaryPredicate)
+(domainSubclass typicalRunningPowerRange 1 Device)
+(domain typicalRunningPowerRange 2 RealNumber)
+(domain typicalRunningPowerRange 3 RealNumber)
+(documentation typicalRunningPowerRange EnglishWrittenLanguage
+"(&%typicalRunningPowerRange ?CLASS ?LOW ?HIGH) means that a device of the
+subclass ?CLASS of &%Device typically draws between ?LOW and ?HIGH &%Watts in
+its main operating state, such as a refrigerator's compressor or an oven's
+heating element.")
+(termFormat EnglishWrittenLanguage typicalRunningPowerRange "typical running power range")
+(format EnglishWrittenLanguage typicalRunningPowerRange "%1 typically %n draws between %2 and %3 watts when running")
+
+(=>
+  (typicalRunningPowerRange ?CLASS ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))
+
+(instance typicalStagePowerRange QuaternaryPredicate)
+(domainSubclass typicalStagePowerRange 1 Device)
+(domain typicalStagePowerRange 2 SymbolicString)
+(domain typicalStagePowerRange 3 RealNumber)
+(domain typicalStagePowerRange 4 RealNumber)
+(documentation typicalStagePowerRange EnglishWrittenLanguage
+"(&%typicalStagePowerRange ?CLASS ?STAGE ?LOW ?HIGH) means that a device of the
+subclass ?CLASS of &%Device typically draws between ?LOW and ?HIGH &%Watts in
+the operating stage named ?STAGE, such as the 'heating' stage of a
+&%Dishwasher.  It describes devices with a &%MultiStageCycleLoadProfile and
+others that have more than one operating state.")
+(termFormat EnglishWrittenLanguage typicalStagePowerRange "typical stage power range")
+(format EnglishWrittenLanguage typicalStagePowerRange "%1 typically %n draws between %3 and %4 watts in its %2 stage")
+
+(=>
+  (typicalStagePowerRange ?CLASS ?STAGE ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))
+
+(instance typicalStandbyPowerRange TernaryPredicate)
+(domainSubclass typicalStandbyPowerRange 1 Device)
+(domain typicalStandbyPowerRange 2 RealNumber)
+(domain typicalStandbyPowerRange 3 RealNumber)
+(documentation typicalStandbyPowerRange EnglishWrittenLanguage
+"(&%typicalStandbyPowerRange ?CLASS ?LOW ?HIGH) means that a device of the
+subclass ?CLASS of &%Device that is plugged in but not operating typically
+draws between ?LOW and ?HIGH &%Watts, for its clock, display or control
+circuits.  It is the class-level counterpart of SUMO's
+&%idleStatePowerConsumption.")
+(termFormat EnglishWrittenLanguage typicalStandbyPowerRange "typical standby power range")
+(format EnglishWrittenLanguage typicalStandbyPowerRange "%1 typically %n draws between %2 and %3 watts on standby")
+
+(instance typicalPeakPowerRange TernaryPredicate)
+(domainSubclass typicalPeakPowerRange 1 Device)
+(domain typicalPeakPowerRange 2 RealNumber)
+(domain typicalPeakPowerRange 3 RealNumber)
+(documentation typicalPeakPowerRange EnglishWrittenLanguage
+"(&%typicalPeakPowerRange ?CLASS ?LOW ?HIGH) means that the highest power a
+device of the subclass ?CLASS of &%Device typically draws, for example in the
+surge when its motor starts, is between ?LOW and ?HIGH &%Watts.")
+(termFormat EnglishWrittenLanguage typicalPeakPowerRange "typical peak power range")
+(format EnglishWrittenLanguage typicalPeakPowerRange "%1 typically %n peaks between %2 and %3 watts")
+
+(=>
+  (and
+    (typicalRunningPowerRange ?CLASS ?RLOW ?RHIGH)
+    (typicalPeakPowerRange ?CLASS ?PLOW ?PHIGH))
+  (greaterThanOrEqualTo ?PHIGH ?RLOW))
+
+(instance electricalLoadOf BinaryPredicate)
+(domain electricalLoadOf 1 Device)
+(domain electricalLoadOf 2 PhysicalSystem)
+(documentation electricalLoadOf EnglishWrittenLanguage "(&%electricalLoadOf
+?DEVICE ?SYSTEM) means that the electrically powered &%Device ?DEVICE draws its power from
+the AC output of the power system ?SYSTEM, for example a household appliance
+on the load panel fed by a &%SolarBatteryPowerSystem.")
+(termFormat EnglishWrittenLanguage electricalLoadOf "electrical load of")
+(format EnglishWrittenLanguage electricalLoadOf "%1 is %n an electrical load of %2")
+
+(instance averageLoadPower TernaryPredicate)
+(domain averageLoadPower 1 PhysicalSystem)
+(domain averageLoadPower 2 TimeInterval)
+(domain averageLoadPower 3 RealNumber)
+(documentation averageLoadPower EnglishWrittenLanguage "(&%averageLoadPower
+?SYSTEM ?INTERVAL ?WATTS) means that the loads on the AC output of the power
+system ?SYSTEM drew ?WATTS &%Watts on average during the &%TimeInterval
+?INTERVAL.  For an OutBack system it is computed from the inverter records of
+the MATE3 data stream as output voltage times (inverter current plus buy
+current minus charger current), summed over inverters and legs.")
+(termFormat EnglishWrittenLanguage averageLoadPower "average load power")
+(format EnglishWrittenLanguage averageLoadPower "the average load power of %1 during %2 is %n %3 watts")
+
+(=>
+  (averageLoadPower ?S ?I ?W)
+  (greaterThanOrEqualTo ?W 0))
+
+(instance estimatedDeviceOperation TernaryPredicate)
+(domain estimatedDeviceOperation 1 Device)
+(domain estimatedDeviceOperation 2 TimeInterval)
+(domain estimatedDeviceOperation 3 RealNumber)
+(documentation estimatedDeviceOperation EnglishWrittenLanguage
+"(&%estimatedDeviceOperation ?DEVICE ?INTERVAL ?CONFIDENCE) means that a
+load-recognition program, matching the total power drawn from a power system
+against the &%ElectricLoadProfiles of the devices known to be its loads (see
+&%electricalLoadOf), estimates that ?DEVICE was operating throughout the
+&%TimeInterval ?INTERVAL, with a confidence ?CONFIDENCE between 0 and 1.  It
+is a best guess, not an observation: several devices run at once, devices of
+similar power cannot always be told apart, and the MATE3 reports AC current
+only in whole amperes.  It is therefore stated with this relation and not as
+a &%deviceState of ?DEVICE.")
+(termFormat EnglishWrittenLanguage estimatedDeviceOperation "estimated device operation")
+(format EnglishWrittenLanguage estimatedDeviceOperation "%1 is %n estimated to have been operating during %2 with confidence %3")
+
+(=>
+  (estimatedDeviceOperation ?D ?I ?C)
+  (and
+    (greaterThanOrEqualTo ?C 0)
+    (lessThanOrEqualTo ?C 1)))
+
+;; Device classes used by the profiles that SUMO does not yet define.
+
+(subclass CentralAirConditioner AirConditioner)
+(documentation CentralAirConditioner EnglishWrittenLanguage "An &%AirConditioner
+that cools a whole building through ducts, with its compressor outdoors.
+People use it to keep their home comfortable in hot weather; it is often the
+largest electrical load in the house.")
+(termFormat EnglishWrittenLanguage CentralAirConditioner "central air conditioner")
+
+(subclass WindowAirConditioner AirConditioner)
+(documentation WindowAirConditioner EnglishWrittenLanguage "A self-contained
+&%AirConditioner mounted in a window or wall that cools one room for the
+people in it.")
+(termFormat EnglishWrittenLanguage WindowAirConditioner "window air conditioner")
+(termFormat EnglishWrittenLanguage WindowAirConditioner "room air conditioner")
+
+(subclass HeatPump HeatingAppliance)
+(subclass HeatPump ElectricDevice)
+(documentation HeatPump EnglishWrittenLanguage "An electric &%HeatingAppliance
+that heats a building by moving heat from outdoor air or the ground with a
+compressor, and that can usually run in reverse to cool it.")
+(termFormat EnglishWrittenLanguage HeatPump "heat pump")
+
+(subclass ElectricWaterHeater WaterHeater)
+(subclass ElectricWaterHeater ElectricDevice)
+(documentation ElectricWaterHeater EnglishWrittenLanguage "A &%WaterHeater
+that keeps a tank of water hot with resistive elements, so that people have
+hot water for washing and bathing.  Its elements switch on for long blocks
+of several kilowatts after hot water is used.")
+(termFormat EnglishWrittenLanguage ElectricWaterHeater "electric water heater")
+
+(subclass WellPump WaterPump)
+(subclass WellPump ElectricDevice)
+(documentation WellPump EnglishWrittenLanguage "An electric &%WaterPump that
+lifts water from a well into a pressure tank, switching on whenever people
+use enough water to lower the tank pressure.")
+(termFormat EnglishWrittenLanguage WellPump "well pump")
+
+(subclass SumpPump WaterPump)
+(subclass SumpPump ElectricDevice)
+(documentation SumpPump EnglishWrittenLanguage "An electric &%WaterPump that
+switches on when water collects in a pit below a basement floor and pumps it
+away, so that the basement stays dry.")
+(termFormat EnglishWrittenLanguage SumpPump "sump pump")
+
+(subclass SwimmingPoolPump WaterPump)
+(subclass SwimmingPoolPump ElectricDevice)
+(documentation SwimmingPoolPump EnglishWrittenLanguage "An electric
+&%WaterPump that circulates the water of a swimming pool through its filter
+for several hours a day.")
+(termFormat EnglishWrittenLanguage SwimmingPoolPump "pool pump")
+
+(subclass FurnaceBlower ElectricFan)
+(documentation FurnaceBlower EnglishWrittenLanguage "The &%ElectricFan of a
+forced-air furnace or air handler, which blows heated or cooled air through
+the ducts of a building.")
+(termFormat EnglishWrittenLanguage FurnaceBlower "furnace blower")
+(termFormat EnglishWrittenLanguage FurnaceBlower "furnace fan")
+
+(subclass Dehumidifier HouseUtilityAppliance)
+(subclass Dehumidifier ElectricDevice)
+(documentation Dehumidifier EnglishWrittenLanguage "An electric
+&%HouseUtilityAppliance that removes moisture from the air of a room with a
+small refrigeration compressor, to prevent damp and mold.")
+(termFormat EnglishWrittenLanguage Dehumidifier "dehumidifier")
+
+(subclass ToasterOven ElectricOven)
+(subclass ToasterOven SmallKichenAppliance)
+(documentation ToasterOven EnglishWrittenLanguage "A small countertop
+&%ElectricOven that people use to toast, bake and reheat small amounts of
+food.")
+(termFormat EnglishWrittenLanguage ToasterOven "toaster oven")
+
+(subclass ElectricVehicleCharger Charger)
+(documentation ElectricVehicleCharger EnglishWrittenLanguage "A &%Charger that
+charges the &%TractionBattery of an electric vehicle that a person drives,
+drawing from 2 to 11 kilowatts for hours at a time.")
+(termFormat EnglishWrittenLanguage ElectricVehicleCharger "electric vehicle charger")
+(termFormat EnglishWrittenLanguage ElectricVehicleCharger "EV charger")
+
+(=>
+  (instance ?C ElectricVehicleCharger)
+  (hasPurpose ?C
+    (exists (?CH ?B)
+      (and
+        (instance ?CH Charging)
+        (instrument ?CH ?C)
+        (instance ?B TractionBattery)
+        (destination ?CH ?B)))))
+
+(=>
+  (instance ?P WellPump)
+  (hasPurpose ?P
+    (exists (?M ?W ?H)
+      (and
+        (instance ?M Motion)
+        (instrument ?M ?P)
+        (instance ?W FreshWater)
+        (patient ?M ?W)
+        (instance ?H Human)
+        (uses ?W ?H)))))
+
+(=>
+  (instance ?D Dehumidifier)
+  (hasPurpose ?D
+    (exists (?R ?W)
+      (and
+        (instance ?R Removing)
+        (instrument ?R ?D)
+        (instance ?W WaterSolution)
+        (patient ?R ?W)))))

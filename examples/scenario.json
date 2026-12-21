@@ -1,0 +1,20 @@
+{
+  "start": "2026-12-20T06:00:00",
+  "hours": 18,
+  "unlisted_w": 15,
+  "events": [
+    {"device": "KitchenCoffeeMaker", "at": "06:40", "minutes": 40},
+    {"device": "KitchenKettle", "at": "06:50", "minutes": 4},
+    {"device": "KitchenToaster", "at": "07:02", "minutes": 3},
+    {"device": "BathroomHairDryer", "at": "07:30", "minutes": 8},
+    {"device": "OfficePC", "at": "09:00", "minutes": 240},
+    {"device": "LaundryWasher", "at": "10:00", "minutes": 60},
+    {"device": "HouseVacuum", "at": "11:10", "minutes": 20},
+    {"device": "KitchenMicrowave", "at": "12:15", "minutes": 3},
+    {"device": "LivingRoomLights", "at": "17:00", "minutes": 300},
+    {"device": "KitchenOven", "at": "18:00", "minutes": 50},
+    {"device": "KitchenMicrowave", "at": "18:40", "minutes": 2},
+    {"device": "LivingRoomTV", "at": "19:00", "minutes": 180},
+    {"device": "KitchenDishwasher", "at": "20:30", "minutes": 90}
+  ]
+}

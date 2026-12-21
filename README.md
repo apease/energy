@@ -4,7 +4,10 @@ Energy-system data and ontology work, starting with an OutBack MATE3 / MATE3s so
 
 - [MATE3_Data_Dictionary.md](MATE3_Data_Dictionary.md): every data field the MATE3 exposes (Modbus/SunSpec, Data Stream, SD logs, HTTP JSON), with its encoding and its SUMO mapping.
 - [kif/EnergySystems.kif](kif/EnergySystems.kif): the SUMO extension that the mapping uses (units, devices, charge stages, inverter modes, faults, warnings).
-- `data/`: the machine-readable dictionary (CSV/JSON). `reference/`: the generated register reference.
+- [kif/ApplianceLoadProfiles.kif](kif/ApplianceLoadProfiles.kif): typical power usage profiles of 53 household device classes, generated from `data/appliance_load_profiles.json` by `tools/build_load_profiles.py`.
+- [loadid/](loadid/README.md): a Python recognizer that guesses which devices are running from the MATE3's load power and states the result in SUO-KIF.
+- `data/`: the machine-readable dictionary (CSV/JSON) and the appliance profiles. `reference/`: the generated register reference. `examples/`: a sample inventory, scenario and calibration.
+- [PowerCurves.txt](PowerCurves.txt): notes on household appliance power curves, a source for the profiles.
 
 Rebuild the generated files after editing `tools/build_dictionary.py` or replacing a source:
 
@@ -12,7 +15,12 @@ Rebuild the generated files after editing `tools/build_dictionary.py` or replaci
 
 Validate the KIF against full SUMO (sigma-rs), with `$FULL` holding the `-f` flags for the files listed in `~/workspace/sumo/.github/full-sumo.txt`:
 
-    sumo --db /tmp/energy.lmdb $FULL -f kif/EnergySystems.kif load
+    sumo --db /tmp/energy.lmdb $FULL -f kif/EnergySystems.kif -f kif/ApplianceLoadProfiles.kif load
     sumo --db /tmp/energy.lmdb validate | grep -A6 EnergySystems
+
+Regenerate the appliance profile facts after editing the JSON, and run the recognizer's tests:
+
+    python3 tools/build_load_profiles.py
+    python3 -m pytest tests
 
 `sources/` holds the OutBack documents the dictionary is built from (section 1 of the dictionary).

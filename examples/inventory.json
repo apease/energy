@@ -1,0 +1,178 @@
+{
+  "site": "HomeSystem",
+  "site_class": "SolarBatteryPowerSystem",
+  "devices": [
+    {
+      "id": "KitchenFridge",
+      "sumo_class": "Refrigerator",
+      "states": {
+        "compressor": [
+          130,
+          170
+        ]
+      }
+    },
+    {
+      "id": "ChestFreezer",
+      "sumo_class": "Freezer",
+      "states": {
+        "compressor": [
+          90,
+          120
+        ]
+      }
+    },
+    {
+      "id": "HouseWellPump",
+      "sumo_class": "WellPump",
+      "states": {
+        "motor": [
+          700,
+          1000
+        ]
+      }
+    },
+    {
+      "id": "Router",
+      "sumo_class": "NetworkRouter"
+    },
+    {
+      "id": "Modem",
+      "sumo_class": "CableModem"
+    },
+    {
+      "id": "KitchenKettle",
+      "sumo_class": "ElectricKettle",
+      "states": {
+        "heating": [
+          1800,
+          2000
+        ]
+      }
+    },
+    {
+      "id": "KitchenMicrowave",
+      "sumo_class": "Microwave",
+      "states": {
+        "cooking": [
+          1100,
+          1250
+        ]
+      }
+    },
+    {
+      "id": "KitchenToaster",
+      "sumo_class": "Toaster",
+      "states": {
+        "toasting": [
+          1000,
+          1150
+        ]
+      }
+    },
+    {
+      "id": "KitchenOven",
+      "sumo_class": "ElectricOven",
+      "states": {
+        "element": [
+          2900,
+          3200
+        ]
+      }
+    },
+    {
+      "id": "KitchenCoffeeMaker",
+      "sumo_class": "CoffeeMaker",
+      "states": {
+        "brewing": [
+          900,
+          1000
+        ],
+        "keep_warm": [
+          60,
+          80
+        ]
+      }
+    },
+    {
+      "id": "KitchenDishwasher",
+      "sumo_class": "Dishwasher",
+      "states": {
+        "wash_pump": [
+          120,
+          160
+        ],
+        "heating": [
+          1700,
+          1900
+        ]
+      }
+    },
+    {
+      "id": "LaundryWasher",
+      "sumo_class": "ClothesWashingMachine",
+      "states": {
+        "agitating": [
+          350,
+          450
+        ],
+        "spinning": [
+          600,
+          700
+        ]
+      }
+    },
+    {
+      "id": "LivingRoomTV",
+      "sumo_class": "TelevisionSet",
+      "states": {
+        "on": [
+          80,
+          160
+        ]
+      }
+    },
+    {
+      "id": "OfficePC",
+      "sumo_class": "PersonalComputer",
+      "states": {
+        "on": [
+          180,
+          260
+        ]
+      }
+    },
+    {
+      "id": "LivingRoomLights",
+      "sumo_class": "LedBulb",
+      "label": "five LED fixtures switched together",
+      "states": {
+        "lit": [
+          40,
+          60
+        ]
+      }
+    },
+    {
+      "id": "BathroomHairDryer",
+      "sumo_class": "HairDryer",
+      "states": {
+        "drying": [
+          1500,
+          1700
+        ]
+      }
+    },
+    {
+      "id": "HouseVacuum",
+      "sumo_class": "VacuumCleaner",
+      "states": {
+        "motor": [
+          1100,
+          1300
+        ]
+      }
+    }
+  ],
+  "about": "Example site inventory. 'states' gives the measured or nameplate power of each device's states, which sharpens recognition; without it the class's typical range from data/appliance_load_profiles.json is used."
+}
