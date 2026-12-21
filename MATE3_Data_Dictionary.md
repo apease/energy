@@ -286,10 +286,12 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Kind | Terms |
 |---|---|
 | Units | `AmpereHour` (= 3600 `Coulomb`), `WattHour` (= 3600 `Joule`; 1000 per `KilowattHour`), `VoltAmpere`, `KilovoltAmpere`, `VoltAmpereReactive` |
-| Relations | `stateOfCharge` (0–100), `ratedChargeCapacity`, `chargeStageTargetVoltage`, `lowBatteryCutOutVoltage`, `maxMeasureDuring`, `minMeasureDuring` |
+| Relations | `stateOfCharge` (0–100), `ratedChargeCapacity`, `chargeStageTargetVoltage`, `averageStageChargingPower`, `lowBatteryCutOutVoltage`, `maxMeasureDuring`, `minMeasureDuring` |
 | Devices | `PhotovoltaicArray`, `SolarChargeController`, `MPPTChargeController`, `InverterCharger` (a `PowerInverter` and a `Charger`), `CurrentShunt`, `BatteryMonitor`, `PowerSystemController`, `EngineGenerator`, `AutomaticGeneratorStartController`, `SolarBatteryPowerSystem` |
 | Energy flows | `GridImport`, `GridExport` |
 | Charge stages | `ChargeStageAttribute`: `BulkChargeStage`, `AbsorbChargeStage`, `FloatChargeStage`, `EqualizeChargeStage`, `SilentChargeStage` |
+| Battery chemistries | `LeadAcidBattery` (flooded `LeadAcidWetBattery`, sealed `ValveRegulatedLeadAcidBattery`: `AbsorbentGlassMatBattery`, `GelBattery`), `LithiumIonBattery` (`LithiumIronPhosphateBattery`), `EqualizableBattery`; class-level relations `recommendedChargeStageVoltagePerCell`, `nominalCellVoltage`, `chargeVoltageTemperatureCoefficient`, `recommendedStorageStateOfCharge`, `monthlySelfDischargePercent` |
+| Battery management | `BatteryManagementSystem` (`Centralized…`, `Distributed…`, `Modular…`), `ProtectionCircuitModule`, `SmartBatteryPack`, `BatteryCell`; relations `managedBattery`, `stateOfHealth` (0–100), `maximumCellVoltage`, `minimumCellVoltage`, `chargingTemperatureRange`, `chargeCurrentLimit`, `dischargeCurrentLimit`; `BatteryProtectionAttribute` (charge-inhibiting and/or discharge-inhibiting): `CellOverVoltageProtection`, `CellUnderVoltageProtection`, `ChargeOverCurrentProtection`, `DischargeOverCurrentProtection`, `OverTemperatureProtection`, `UnderTemperatureProtection`, `GroundFaultProtection`; processes `CellBalancing` (`PassiveCellBalancing`, `ActiveCellBalancing`) |
 | Inverter modes | `InverterModeAttribute`: `InvertingMode`, `InverterSearchMode`, `InverterSupportMode`, `GridSellMode`, `PassThroughMode` (plus SUMO's `DeviceOff`); `ACInputInUse`, `ACInputDropped` |
 | Inverter input modes | `InverterInputModeAttribute`: `GeneratorInputMode`, `SupportInputMode`, `GridTiedInputMode`, `UPSInputMode`, `BackupInputMode`, `MiniGridInputMode`, `GridZeroInputMode`; relation `inverterInputMode` (single-valued: the mode of the input in use) |
 | Faults (10) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault` |
@@ -302,6 +304,19 @@ Rules include:
 - input modes (FXR manual pp. 14–21): selling only in Grid Tied; support only in Support; GridZero never charges (no bulk, absorb, float or equalize); UPS never searches; one input mode at a time;
 - sell mode implies a `GridExport` with the inverter as instrument;
 - silent means not charging;
+- within one charge cycle, the average charging power is highest in bulk, lower in absorb and lowest in float (`averageStageChargingPower`), and a charger's absorb target voltage is above its float target;
+- equalization is only for an `EqualizableBattery`: flooded lead-acid is one, lithium-ion (including LiFePO4) never is, and sealed VRLA is not unless its maker approves. Equalizing a LiFePO4 bank is therefore flagged as inconsistent;
+- battery management (section 9 of the file, after Wikipedia's [Battery management system](https://en.wikipedia.org/wiki/Battery_management_system)): a cell reading above `maximumCellVoltage`, below `minimumCellVoltage`, a battery temperature outside `chargingTemperatureRange`, or a current above the `chargeCurrentLimit` or `dischargeCurrentLimit` puts the BMS in the matching protection state; a charge-inhibiting state means no `Charging` of the managed battery, a discharge-inhibiting one no `Discharging` (over-temperature and ground fault stop both; under-voltage still allows charging, which is how the battery recovers). Cell balancing is the lithium counterpart of equalization. When a LiFePO4 bank's BMS reports through the MATE3 or a CAN link, its cell voltages, temperatures, CCL/DCL and SOH can be stated with these terms;
+- chemistry facts per cell at 25 °C (section 8 of the file):
+
+| Chemistry | Absorb V/cell | Float V/cell | Equalize V/cell | Other |
+|---|---|---|---|---|
+| Flooded lead-acid | 2.40–2.45 | 2.25–2.30 | 2.58–2.67 | 2 V nominal; −3.9 mV/°C/cell compensation; about 5 %/month self-discharge |
+| AGM | — | 2.25–2.30 | not equalized | needs temperature compensation |
+| Gel | — | about 2.175 (13.05 V per 12 V) | not equalized | an AGM profile gasses it |
+| LiFePO4 | 3.55–3.60 (15–30 min) | none, or 3.30–3.35 storage float | never | no temperature compensation; store at 40–60 % SOC; 1–3 %/month |
+
+  Sources: Banshee Battery, [Battery Float Voltage: Practical Settings for Every Chemistry](https://bansheebatteries.com/blogs/news/what-is-battery-float-voltage) (2026); U. Ekpenyong, [Solar Battery Charging Stages Explained](https://eneronix.com/solar-battery-charging-stages-explained/) (Eneronix, 2026); OutBack FXR operator's manual, "Equalization" and "Battery Temperature Compensation". A battery's datasheet overrides these values.
 - SOC is bounded to 0–100;
 - every `PhotovoltaicArray` has a `SolarPanel` part, and every `EngineGenerator` has an `InternalCombustionEngine` part;
 - purpose rules: a charge controller charges a battery from an array, a battery monitor lets a person know the SOC, an AGS starts the generator to charge the battery.
@@ -309,7 +324,7 @@ Rules include:
 ### 5.4 Validation (2026-12-20)
 
 - **Syntax and semantics:** `sumo validate`, with the file loaded on top of the 52 CI constituents of full SUMO, reports **0 errors and 0 warnings** in `EnergySystems.kif`. The counts elsewhere were unchanged at 481 errors and 2,108 warnings.
-- **Terms and links:** every symbol used is defined, and all 90 `&%` links resolve.
+- **Terms and links:** every symbol used is defined, and all 108 `&%` links resolve. (Rechecked after the battery-chemistry and battery-management sections were added: still 0 errors and 0 warnings; 131 `&%` links.)
 - **Prover tests** (Vampire subprocess, 30 s):
 
 | Test | Result |
@@ -329,13 +344,33 @@ Rules include:
 | Same in `SilentChargeStage` (negative control) | Not proved (timeout), as it should be |
 | FXR in `UPSInputMode` ⊢ not `InverterSearchMode` | Proved |
 | FXR with two input modes at once | Inconsistent, so it is flagged |
+| One cycle with bulk 500 W and float 600 W | Inconsistent, so it is flagged |
+| Bulk 500 W, absorb 300 W, float 20 W (negative control) | Not proved (timeout), as it should be |
+| FLEXmax with absorb target 13.2 V below float target 13.6 V | Inconsistent, so it is flagged |
+| FXR equalizing a `LithiumIronPhosphateBattery` | Inconsistent, so it is flagged |
+| FXR equalizing a `LeadAcidWetBattery` (negative control) | Not proved (timeout), as it should be |
+| Charger in `EqualizeChargeStage` ⊢ its battery is not a `LithiumIonBattery` | Proved |
+| ∀x AbsorbentGlassMatBattery(x) → LeadAcidBattery(x) | Proved |
+| One battery both `GelBattery` and `LithiumIronPhosphateBattery` | Inconsistent, so it is flagged |
+| BMS on a LiFePO4 pack with max 3.65 V/cell; a cell at 3.70 V ⊢ `CellOverVoltageProtection` | Proved |
+| Same cell at 3.40 V (negative control) | Not proved (timeout), as it should be |
+| Cell at 3.70 V while the pack is charging | Inconsistent, so it is flagged |
+| Cell at 3.40 V while charging (negative control) | Not proved (timeout), as it should be |
+| Cell at 2.40 V (below 2.5 V) while charging (negative control: under-voltage allows charging) | Not proved (timeout), as it should be |
+| Cell at 2.40 V ⊢ no `Discharging` of the pack | Proved |
+| Charging at 120 A with a `chargeCurrentLimit` of 100 A ⊢ `ChargeOverCurrentProtection` | Proved |
+| Charging at −5 °C with a charging range of 0–45 °C | Inconsistent, so it is flagged |
+| `OverTemperatureProtection` ⊢ no `Discharging` | Proved |
+| `stateOfHealth` 120 | Inconsistent, so it is flagged |
+| ∀b SmartBatteryPack(b) → ∃m BatteryManagementSystem(m) ∧ part(m, b) | Proved |
 | 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
 
 Two sigma-rs behaviours shaped how the rules are written:
 - **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.
+- **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
 
-**Contradiction audit (`sumo audit`, 2026-12-20).** It sampled all 158 sentences of the file against full SUMO, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). Neither run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
+**Contradiction audit (`sumo audit`, 2026-12-20).** It sampled all 158 sentences of the file against full SUMO, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). Neither run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The audit ran before the battery-chemistry and battery-management sections were added, so those sentences have not been audited. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
 
 ### 5.5 Worked example: one charge-controller record
 

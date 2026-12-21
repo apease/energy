@@ -8,6 +8,10 @@ These changes apply to `~/workspace/sumo/WordNetMappings/WordNetMappings30-noun.
 | 13727333 | watt-hour | unit of energy, one watt for one hour | `&%UnitOfMeasure@` | `&%WattHour@` | The new term is this exact unit. |
 | 13645132 | volt-ampere, var | unit of electrical power in an AC circuit | `&%UnitOfMeasure@` | `&%VoltAmpere@` | The gloss describes apparent power. WordNet folds "var" into the same synset, though SUMO now separates `VoltAmpereReactive`. |
 | 13645331 | kilovolt-ampere | 1000 volt-amperes | `&%KilovoltAmpere@` (dangling: the term was undefined) | no change | `EnergySystems.kif` now defines `KilovoltAmpere`, so the existing mapping resolves. |
+| 03651388 | lead-acid battery, lead-acid accumulator | battery with lead electrodes in dilute sulfuric acid, cells of about 2 volts | `&%Device+` | `&%LeadAcidBattery=` | The new term is exactly this battery type. |
+| 02961225 | car battery, automobile battery | a lead-acid storage battery in a motor vehicle | `&%Device+` | `&%LeadAcidBattery+` | The gloss makes it a kind of lead-acid battery. |
+| 02991048 | cell, electric cell | a device that delivers an electric current as the result of a chemical reaction | `&%EngineeringComponent+` | `&%BatteryCell=` | The new term is exactly this. |
+| 04540761 | voltaic cell, galvanic cell, primary cell | an electric cell that cannot be recharged | `&%EngineeringComponent+` | `&%BatteryCell+` | A kind of battery cell. |
 
 ## Checked, no change proposed
 
@@ -22,3 +26,10 @@ These changes apply to `~/workspace/sumo/WordNetMappings/WordNetMappings30-noun.
 ## Input-mode terms (added later)
 
 WordNet 3.0 has no synsets for uninterruptible power supply, mini grid, backup power or grid-tie (checked by word and gloss), so the input-mode terms in section 6 of the KIF file need no mapping changes.
+
+## Battery-chemistry terms (added later)
+
+- **storage battery / accumulator** (04328329) is mapped `&%Device+`; `&%RechargeableBattery=` would fit, but that term is in Cars.kif, outside this file's scope.
+- **nicad** (03823312) and **nickel-iron battery** (03823673) have no new terms.
+- WordNet has no synsets for lithium-ion, LiFePO4, AGM, gel or VRLA batteries, or for equalization.
+- No synsets exist for battery management system, state of health, cell balancing or contactor.

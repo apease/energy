@@ -1,0 +1,46 @@
+Household appliances fall into four main power usage profiles—cyclic, pulsed resistive, multi-stage mechanical/thermal, and steady electronic loads—determined by how their internal motors and heating elements operate over time.
+
+1. Cyclic Compressor Loads (Refrigerators, Freezers, Central AC)
+
+Compressors turn on and off automatically to maintain a target temperature, creating a repeating square-wave curve.
+• Inrush Spike. When the compressor starts, power briefly spikes to 2–3 times its running wattage for less than a second (e.g., jumping to ~800 W–1,200 W on a refrigerator).
+• Running Plateau. Once running, a modern refrigerator settles at 100 W–200 W for 15–30 minutes, while central AC holds steady at 3,000 W–5,000 W.
+• Defrost Peak. Frost-free refrigerators show a periodic daily spike of 400 W–600 W for 20–30 minutes when the internal defrost heater runs.
+• Variable-Speed Exception. Inverter-driven heat pumps and variable-speed fridges replace sharp on/off steps with smooth, low-wattage ramps. [1] (https://www.siliconvalleypower.com/residents/save-energy/appliance-energy-use-chart), [2] (https://enphase.com/blog/homeowners/how-many-watts-do-common-home-appliances-use), [3] (https://blackstonepower.com.au/pages/appliances-power-output-how-much-power-does-user), [4] (https://www.siouxvalleyenergy.com/news/how-much-electricity-do-common-household-items-demand), [5] (https://www.daftlogic.com/information-appliance-power-consumption.htm)
+
+2. Thermostatic & Pulsed Resistive Loads (Ovens, Irons, Coffee Makers)
+
+Resistive heating elements draw maximum rated wattage whenever energized, cycling at 100% power to regulate heat.
+• Preheat / Boil Surge. An electric oven draws 2,000 W–3,600 W continuously until it reaches the set temperature; a drip coffee maker holds 800 W–1,400 W during brewing.
+• Duty-Cycle Sawtooth. Once preheated, the heating element switches completely on and off (often in 30-second to 2-minute intervals), producing a flat-topped pulse wave rather than dimming smoothly.
+• Keep-Warm Tail. Coffee makers drop to a low 50 W–100 W plateau after brewing finishes. [1] (https://www.cwlp.com/ConservationHome/ConservationInformation/ApplianceChart.aspx), [2] (https://enphase.com/blog/homeowners/how-many-watts-do-common-home-appliances-use), [3] (https://www.daftlogic.com/information-appliance-power-consumption.htm)
+
+3. Multi-Stage Cycle Curves (Dishwashers, Washing Machines, Dryers)
+
+These appliances combine motors, pumps, and heating elements in a strict sequence, producing complex stepped profiles:
+• Washing Machine. Begins with low-power water valves (~10–20 W), alternates medium agitation pulses (300 W–500 W), spikes to 1,000 W–1,400 W if an internal water heater engages, and ends with a ramped high-speed spin (500 W–800 W).
+• Dishwasher. Shows low-wattage wash pump plateaus (100 W–200 W) interrupted by 10–15 minute high-power spikes (1,200 W–2,400 W) during water heating and the final heated-dry phase.
+• Electric Clothes Dryer. Draws a continuous 4,000 W–5,000 W block early in the cycle, then pulses the heating element off while keeping the drum motor (~250 W) running as clothes dry. [1] (https://www.trfmn.gov/260/Appliance-Use-Chart), [2] (https://enphase.com/blog/homeowners/how-many-watts-do-common-home-appliances-use)
+
+4. Continuous & Modulated Electronic Loads (TVs, Computers, Routers)
+
+Switch-mode power supplies produce flat baselines or fast, irregular ripples rather than large thermal blocks.
+• Flat Baseline. Wi-Fi routers (5 W–20 W) and standby electronics draw a nearly flat line 24/7.
+• Activity-Driven Ripple. LED TVs (50 W–200 W) fluctuate rapidly with screen brightness, while desktop PCs (100 W–400 W) spike dynamically with CPU and GPU workloads. [1] (https://blackstonepower.com.au/pages/appliances-power-output-how-much-power-does-user), [2] (https://www.siouxvalleyenergy.com/news/how-much-electricity-do-common-household-items-demand), [3] (https://courses.ems.psu.edu/egee102/book/export/html/2387), [4] (https://www.daftlogic.com/information-appliance-power-consumption.htm)
+
+Typical Power Curve Summary
+
+
+Appliance	Standby / Idle	Running Plateau	Peak Surge	Typical Curve Shape
+Refrigerator	2 W–5 W	100 W–200 W	700 W–800 W	Repeating square wave with start spikes
+Electric Oven	2 W–5 W	2,000 W–3,600 W	3,600 W–5,000 W	Long initial block, then on/off pulses
+Dishwasher	1 W–3 W	150 W (wash pump)	1,200 W–2,400 W	Low plateau with 2–3 tall heat blocks
+Washing Machine	1 W–3 W	300 W–800 W	1,000 W–1,400 W	Rhythmic agitation ripples + spin ramp
+Clothes Dryer	1 W–3 W	4,000 W–5,000 W	5,000 W+ (motor start)	Sustained high plateau, then pulsed heat
+Microwave Oven	2 W–4 W	750 W–1,200 W	1,200 W+	Single short rectangular block
+
+Note: Exact wattages vary by model age, efficiency rating, and voltage; check the Silicon Valley Power Appliance Chart or Daft Logic Appliance Power Table for model-specific figures. [1] (https://www.siliconvalleypower.com/residents/save-energy/appliance-energy-use-chart), [2] (https://www.daftlogic.com/information-appliance-power-consumption.htm)
+If you are analyzing energy monitor data or sizing a backup power system, let me know:
+• Which specific appliances you want to plot side by side
+• Whether you are looking at instantaneous wattage (W), inrush surge, or total daily kWh
+

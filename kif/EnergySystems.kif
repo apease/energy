@@ -7,7 +7,7 @@
 ;; OutBack MATE3 system controller as SUO-KIF facts: units (ampere hours,
 ;; watt hours), devices (charge controllers, inverter/chargers, battery
 ;; monitors, shunts, engine generators), battery state of charge, charge
-;; stages, inverter modes and input modes, and the fault and warning
+;; stages, battery chemistries, inverter modes and input modes, and the fault and warning
 ;; conditions those devices signal.  Field-by-field correspondences are in
 ;; the data dictionary that accompanies this file (MATE3_Data_Dictionary.md,
 ;; data/*.csv).
@@ -31,7 +31,7 @@
 ;;
 ;; Requires: Merge.kif, Mid-level-ontology.kif, engineering.kif,
 ;;   ElectricalEngineering.kif, Cars.kif (Charging, Charger,
-;;   LeadAcidWetBattery), HouseholdAppliances.kif (KilowattHour,
+;;   LeadAcidWetBattery, SulfuricAcid), HouseholdAppliances.kif (KilowattHour,
 ;;   HouseUtilityAppliance), Economy.kif (SolarPowerGeneration).
 ;;
 ;; Measurement conventions (those of ElectricalEngineering.kif, plus):
@@ -182,6 +182,59 @@ battery undercharged.")
         (deviceState ?C ?S))
       (holdsDuring ?T
         (measure ?B ?V)))))
+
+;; The absorb target is above the float target: absorption pushes the last
+;; charge into the battery, float only maintains it.
+(=>
+  (and
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?A Volt))
+    (chargeStageTargetVoltage ?C FloatChargeStage
+      (MeasureFn ?F Volt)))
+  (greaterThan ?A ?F))
+
+(instance averageStageChargingPower TernaryPredicate)
+(domain averageStageChargingPower 1 Charging)
+(domain averageStageChargingPower 2 ChargeStageAttribute)
+(domain averageStageChargingPower 3 RealNumber)
+(documentation averageStageChargingPower EnglishWrittenLanguage
+"(&%averageStageChargingPower ?CYCLE ?STAGE ?WATTS) means that, during the
+part of the charge cycle ?CYCLE (a &%Charging whose destination is one
+&%RechargeableBattery) in which the &%Charger was in the &%ChargeStageAttribute
+?STAGE, the battery received electrical energy at an average rate of ?WATTS
+&%Watts.  In a normal multi-stage cycle the rate is highest in
+&%BulkChargeStage, where the charger delivers its maximum &%Current, falls in
+&%AbsorbChargeStage as the current tapers at a constant voltage, and is lowest
+in &%FloatChargeStage, where the charger supplies only enough current to
+offset self-discharge (for a lead-acid battery about C/50 to C/100, i.e. 1 to
+2 &%Amperes for a 100 &%AmpereHour battery).  The comparison is within one
+cycle of one battery and assumes the source can supply the charger's full
+output; a cloud passing over a &%PhotovoltaicArray during bulk can briefly
+reverse it.  A lead-acid battery takes about 70 to 80 percent of its charge
+energy in bulk, a &%LithiumIronPhosphateBattery about 90 to 95 percent.
+Sources: Banshee Battery, 'Battery Float Voltage: Practical Settings for
+Every Chemistry', 2026; Eneronix, 'Solar Battery Charging Stages Explained',
+2026.")
+(termFormat EnglishWrittenLanguage averageStageChargingPower "average stage charging power")
+(format EnglishWrittenLanguage averageStageChargingPower "the average charging power of %1 in %2 is %n %3 watts")
+
+(=>
+  (and
+    (averageStageChargingPower ?CYCLE BulkChargeStage ?PB)
+    (averageStageChargingPower ?CYCLE AbsorbChargeStage ?PA))
+  (greaterThan ?PB ?PA))
+
+(=>
+  (and
+    (averageStageChargingPower ?CYCLE AbsorbChargeStage ?PA)
+    (averageStageChargingPower ?CYCLE FloatChargeStage ?PF))
+  (greaterThan ?PA ?PF))
+
+(=>
+  (and
+    (averageStageChargingPower ?CYCLE BulkChargeStage ?PB)
+    (averageStageChargingPower ?CYCLE FloatChargeStage ?PF))
+  (greaterThan ?PB ?PF))
 
 (instance lowBatteryCutOutVoltage BinaryPredicate)
 (domain lowBatteryCutOutVoltage 1 PowerInverter)
@@ -572,7 +625,8 @@ the utility.  The 'sell current' reported by an &%InverterCharger is the
 (subclass ChargeStageAttribute DeviceStateAttribute)
 (documentation ChargeStageAttribute EnglishWrittenLanguage "The class of
 &%DeviceStateAttributes that a &%Charger passes through while it charges a
-lead-acid or similar &%RechargeableBattery: &%BulkChargeStage,
+&%RechargeableBattery (see section 8 for how the stages and their voltages
+differ between battery chemistries): &%BulkChargeStage,
 &%AbsorbChargeStage, &%FloatChargeStage, &%EqualizeChargeStage, and
 &%SilentChargeStage when it is not charging.")
 (termFormat EnglishWrittenLanguage ChargeStageAttribute "charge stage")
@@ -602,11 +656,15 @@ so that the battery stays full without being damaged.")
 
 (instance EqualizeChargeStage ChargeStageAttribute)
 (documentation EqualizeChargeStage EnglishWrittenLanguage "The &%ChargeStageAttribute
-in which a &%Charger deliberately overcharges a flooded &%LeadAcidWetBattery
-for a set time, at a voltage above the absorb target, to mix its
-electrolyte and dissolve sulfate on its plates so that all of its cells
-reach the same charge.  It is a maintenance procedure that a person starts
-from time to time, and it is harmful to sealed batteries.")
+in which a &%Charger deliberately overcharges a battery for a set time, at a
+voltage above the absorb target, to remove lead sulfate from its plates and
+mix its stratified electrolyte so that all of its cells reach the same
+charge.  It is a maintenance procedure that a person starts every few months,
+and it is meant only for an &%EqualizableBattery, normally a flooded
+&%LeadAcidWetBattery.  It is not done on a &%LithiumIonBattery such as a
+&%LithiumIronPhosphateBattery, and not on a sealed
+&%ValveRegulatedLeadAcidBattery unless its manufacturer approves (OutBack FXR
+operator's manual, 900-0167-01-01 Rev A, 'Equalization').")
 (termFormat EnglishWrittenLanguage EqualizeChargeStage "equalize")
 (termFormat EnglishWrittenLanguage EqualizeChargeStage "equalization")
 
@@ -637,6 +695,27 @@ night when its &%PhotovoltaicArray produces no power.")
         (and
           (instance ?CH Charging)
           (instrument ?CH ?C))))))
+
+;; Equalization is only for batteries that need it.  Asserting that a charger
+;; is equalizing a battery that is not an EqualizableBattery (for example a
+;; LithiumIronPhosphateBattery) makes the snapshot inconsistent, which is how
+;; the prover flags a misconfigured charge profile.
+(=>
+  (and
+    (deviceState ?C EqualizeChargeStage)
+    (instance ?CH Charging)
+    (instrument ?CH ?C)
+    (destination ?CH ?B))
+  (instance ?B EqualizableBattery))
+
+(=>
+  (and
+    (holdsDuring ?T
+      (deviceState ?C EqualizeChargeStage))
+    (instance ?CH Charging)
+    (instrument ?CH ?C)
+    (destination ?CH ?B))
+  (instance ?B EqualizableBattery))
 
 (subclass InverterModeAttribute DeviceStateAttribute)
 (documentation InverterModeAttribute EnglishWrittenLanguage "The class of
@@ -1166,3 +1245,759 @@ of &%InverterChargers, the successors to &%OutBackFXInverter.")
 (GS) family of split-phase &%InverterChargers, which have two AC inputs,
 normally one for the &%ElectricalGrid and one for an &%EngineGenerator.")
 (termFormat EnglishWrittenLanguage OutBackRadianInverter "Radian inverter")
+
+;; ---------------------------------------------------------------------------
+;; 8. Battery chemistries
+;;
+;; Sources: Banshee Battery, "Battery Float Voltage: Practical Settings for
+;; Every Chemistry" (bansheebatteries.com, 5 August 2026), for float and
+;; absorption voltages, lithium storage and temperature compensation;
+;; U. Ekpenyong, "Solar Battery Charging Stages Explained" (eneronix.com,
+;; 16 June 2026), for equalization voltages, LiFePO4 absorb and float
+;; voltages and self-discharge rates; OutBack
+;; Power, FXR Series Inverter/Charger Operator's Manual (900-0167-01-01 Rev A),
+;; for equalization and the 2 V lead-acid cell.  Voltages are per cell at
+;; 25 degrees Celsius; multiply by 6 for a 12 V battery, 12 for 24 V, 24 for
+;; 48 V.  They are typical values: a battery's own datasheet takes precedence.
+;; ---------------------------------------------------------------------------
+
+(instance recommendedChargeStageVoltagePerCell QuaternaryPredicate)
+(domainSubclass recommendedChargeStageVoltagePerCell 1 RechargeableBattery)
+(domain recommendedChargeStageVoltagePerCell 2 ChargeStageAttribute)
+(domain recommendedChargeStageVoltagePerCell 3 RealNumber)
+(domain recommendedChargeStageVoltagePerCell 4 RealNumber)
+(documentation recommendedChargeStageVoltagePerCell EnglishWrittenLanguage
+"(&%recommendedChargeStageVoltagePerCell ?CLASS ?STAGE ?LOW ?HIGH) means that
+for batteries of the subclass ?CLASS of &%RechargeableBattery, the target
+voltage of the charge stage ?STAGE should be between ?LOW and ?HIGH &%Volts
+per cell at 25 degrees Celsius.  A person uses it to check the
+&%chargeStageTargetVoltage settings of a &%Charger against the chemistry of
+the battery it charges.")
+(termFormat EnglishWrittenLanguage recommendedChargeStageVoltagePerCell "recommended charge stage voltage per cell")
+(format EnglishWrittenLanguage recommendedChargeStageVoltagePerCell "the recommended %2 voltage per cell of %1 is between %3 and %4 volts")
+
+(=>
+  (recommendedChargeStageVoltagePerCell ?CLASS ?STAGE ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))
+
+(instance nominalCellVoltage BinaryPredicate)
+(domainSubclass nominalCellVoltage 1 RechargeableBattery)
+(domain nominalCellVoltage 2 RealNumber)
+(documentation nominalCellVoltage EnglishWrittenLanguage "(&%nominalCellVoltage
+?CLASS ?VOLTS) means that each cell of a battery of the subclass ?CLASS of
+&%RechargeableBattery has the nominal voltage ?VOLTS &%Volts, so that a
+battery of N cells in series is called an N times ?VOLTS battery.")
+(termFormat EnglishWrittenLanguage nominalCellVoltage "nominal cell voltage")
+(format EnglishWrittenLanguage nominalCellVoltage "the nominal cell voltage of %1 is %2 volts")
+
+(instance chargeVoltageTemperatureCoefficient BinaryPredicate)
+(domainSubclass chargeVoltageTemperatureCoefficient 1 RechargeableBattery)
+(domain chargeVoltageTemperatureCoefficient 2 RealNumber)
+(documentation chargeVoltageTemperatureCoefficient EnglishWrittenLanguage
+"(&%chargeVoltageTemperatureCoefficient ?CLASS ?VOLTS) means that for batteries
+of the subclass ?CLASS of &%RechargeableBattery, charge stage target voltages
+should change by ?VOLTS &%Volts per cell for each degree Celsius that the
+battery is above 25 degrees Celsius.  The value is negative: a warm battery
+needs a lower voltage.  OutBack chargers with a remote temperature sensor use
+-0.005 V per cell per degree; published values for lead-acid range from
+-0.003 to -0.005.  A &%LithiumIronPhosphateBattery is not compensated
+(coefficient 0).")
+(termFormat EnglishWrittenLanguage chargeVoltageTemperatureCoefficient "charge voltage temperature coefficient")
+(format EnglishWrittenLanguage chargeVoltageTemperatureCoefficient "the charge voltage temperature coefficient of %1 is %2 volts per cell per degree")
+
+(instance recommendedStorageStateOfCharge TernaryPredicate)
+(domainSubclass recommendedStorageStateOfCharge 1 RechargeableBattery)
+(domain recommendedStorageStateOfCharge 2 RealNumber)
+(domain recommendedStorageStateOfCharge 3 RealNumber)
+(documentation recommendedStorageStateOfCharge EnglishWrittenLanguage
+"(&%recommendedStorageStateOfCharge ?CLASS ?LOW ?HIGH) means that a battery of
+the subclass ?CLASS of &%RechargeableBattery that will not be used for a
+while should be left with a &%stateOfCharge between ?LOW and ?HIGH percent,
+rather than held full by a float charge.")
+(termFormat EnglishWrittenLanguage recommendedStorageStateOfCharge "recommended storage state of charge")
+(format EnglishWrittenLanguage recommendedStorageStateOfCharge "the recommended storage state of charge of %1 is between %2 and %3 percent")
+
+(instance monthlySelfDischargePercent TernaryPredicate)
+(domainSubclass monthlySelfDischargePercent 1 RechargeableBattery)
+(domain monthlySelfDischargePercent 2 RealNumber)
+(domain monthlySelfDischargePercent 3 RealNumber)
+(documentation monthlySelfDischargePercent EnglishWrittenLanguage
+"(&%monthlySelfDischargePercent ?CLASS ?LOW ?HIGH) means that a battery of the
+subclass ?CLASS of &%RechargeableBattery, left unconnected at 25 degrees
+Celsius, typically loses between ?LOW and ?HIGH percentage points of
+&%stateOfCharge per month.  The charge that &%FloatChargeStage supplies
+replaces this loss.")
+(termFormat EnglishWrittenLanguage monthlySelfDischargePercent "monthly self-discharge percent")
+(format EnglishWrittenLanguage monthlySelfDischargePercent "%1 self-discharges between %2 and %3 percent per month")
+
+(subclass EqualizableBattery RechargeableBattery)
+(documentation EqualizableBattery EnglishWrittenLanguage "A &%RechargeableBattery
+whose maintenance includes equalization, a controlled overcharge in
+&%EqualizeChargeStage every few months that removes lead sulfate from its
+plates and stops its electrolyte from stratifying.  Flooded lead-acid
+batteries (&%LeadAcidWetBattery) are equalizable.  A sealed
+&%ValveRegulatedLeadAcidBattery is equalizable only when its manufacturer
+says so, and a &%LithiumIonBattery never is.")
+(termFormat EnglishWrittenLanguage EqualizableBattery "equalizable battery")
+(termFormat EnglishWrittenLanguage EqualizableBattery "battery that needs equalization")
+
+(subclass LeadAcidBattery RechargeableBattery)
+(documentation LeadAcidBattery EnglishWrittenLanguage "A &%RechargeableBattery
+whose cells have plates made in part of &%Lead in an electrolyte of
+&%SulfuricAcid, each cell having a nominal voltage of 2 &%Volts.  It is
+either flooded (&%LeadAcidWetBattery) or sealed
+(&%ValveRegulatedLeadAcidBattery).  A lead-acid battery left undercharged
+sulfates; one held at too high a voltage loses water by electrolysis and its
+positive grids corrode.  It is charged in &%BulkChargeStage,
+&%AbsorbChargeStage and &%FloatChargeStage, and a person who keeps one in a
+solar or backup power system usually leaves it on float so that it is full
+when needed.")
+(termFormat EnglishWrittenLanguage LeadAcidBattery "lead-acid battery")
+
+(=>
+  (instance ?LAB LeadAcidBattery)
+  (material Lead ?LAB))
+(nominalCellVoltage LeadAcidBattery 2)
+(chargeVoltageTemperatureCoefficient LeadAcidBattery -0.0039)
+
+(subclass LeadAcidWetBattery LeadAcidBattery)
+(subclass LeadAcidWetBattery EqualizableBattery)
+(termFormat EnglishWrittenLanguage LeadAcidWetBattery "flooded lead-acid battery")
+(termFormat EnglishWrittenLanguage LeadAcidWetBattery "vented lead-acid battery")
+(recommendedChargeStageVoltagePerCell LeadAcidWetBattery FloatChargeStage 2.25 2.30)
+(recommendedChargeStageVoltagePerCell LeadAcidWetBattery AbsorbChargeStage 2.40 2.45)
+(recommendedChargeStageVoltagePerCell LeadAcidWetBattery EqualizeChargeStage 2.58 2.67)
+(monthlySelfDischargePercent LeadAcidWetBattery 5 5)
+
+(subclass ValveRegulatedLeadAcidBattery LeadAcidBattery)
+(documentation ValveRegulatedLeadAcidBattery EnglishWrittenLanguage "A sealed
+&%LeadAcidBattery whose valve releases gas only under excess pressure, so the
+water it loses when overcharged cannot be replaced.  It must not be
+equalized unless its manufacturer approves (many sources say never, since
+the gas it vents takes water it cannot replace), and it needs temperature
+compensation of its charge voltages (see
+&%chargeVoltageTemperatureCoefficient) to avoid thermal runaway when warm.
+Its two kinds are &%AbsorbentGlassMatBattery and &%GelBattery.")
+(termFormat EnglishWrittenLanguage ValveRegulatedLeadAcidBattery "valve-regulated lead-acid battery")
+(termFormat EnglishWrittenLanguage ValveRegulatedLeadAcidBattery "VRLA battery")
+(termFormat EnglishWrittenLanguage ValveRegulatedLeadAcidBattery "sealed lead-acid battery")
+
+(disjoint LeadAcidWetBattery ValveRegulatedLeadAcidBattery)
+
+(subclass AbsorbentGlassMatBattery ValveRegulatedLeadAcidBattery)
+(documentation AbsorbentGlassMatBattery EnglishWrittenLanguage "A
+&%ValveRegulatedLeadAcidBattery whose electrolyte is held in glass-fibre mats
+between the plates.  It floats at the same voltage per cell as a
+&%LeadAcidWetBattery; too high a voltage stresses it by internal gas
+recombination and corrodes its plates rather than visibly losing water.")
+(termFormat EnglishWrittenLanguage AbsorbentGlassMatBattery "AGM battery")
+(termFormat EnglishWrittenLanguage AbsorbentGlassMatBattery "absorbent glass mat battery")
+(recommendedChargeStageVoltagePerCell AbsorbentGlassMatBattery FloatChargeStage 2.25 2.30)
+
+(subclass GelBattery ValveRegulatedLeadAcidBattery)
+(documentation GelBattery EnglishWrittenLanguage "A
+&%ValveRegulatedLeadAcidBattery whose electrolyte is thickened into a gel.  It
+floats at a lower voltage than an &%AbsorbentGlassMatBattery, about 13.05
+&%Volts for a 12 V battery; charging it with an AGM profile makes it gas,
+which damages it permanently.")
+(termFormat EnglishWrittenLanguage GelBattery "gel battery")
+(termFormat EnglishWrittenLanguage GelBattery "gel cell")
+(recommendedChargeStageVoltagePerCell GelBattery FloatChargeStage 2.175 2.175)
+
+(disjoint AbsorbentGlassMatBattery GelBattery)
+
+(subclass LithiumIonBattery RechargeableBattery)
+(documentation LithiumIonBattery EnglishWrittenLanguage "A &%RechargeableBattery
+that stores energy by moving &%Lithium ions between its electrodes.  It is
+never equalized, and a lead-acid float profile should not be applied to it:
+holding it at a high voltage indefinitely stresses its cells and shortens
+its life.  Its charger must follow the battery manufacturer's
+specification.")
+(termFormat EnglishWrittenLanguage LithiumIonBattery "lithium-ion battery")
+(termFormat EnglishWrittenLanguage LithiumIonBattery "lithium battery")
+
+(=>
+  (instance ?LIB LithiumIonBattery)
+  (material Lithium ?LIB))
+
+(disjoint LeadAcidBattery LithiumIonBattery)
+(disjoint EqualizableBattery LithiumIonBattery)
+
+(subclass LithiumIronPhosphateBattery LithiumIonBattery)
+(documentation LithiumIronPhosphateBattery EnglishWrittenLanguage "A
+&%LithiumIonBattery whose cathode is lithium iron phosphate (LiFePO4), widely
+used to store energy in home solar and off-grid power systems.  Its charge
+voltages are specific to its manufacturer; typical values for a 12 V (four
+cell) battery are an absorb of 14.2 to 14.4 V, held for only 15 to 30
+minutes and kept at least 0.2 V below the disconnect voltage of its battery
+management system, and either no float or a low storage float of 13.2 to
+13.4 V.  It is charged with constant current and then constant voltage,
+which chargers label bulk and absorb, without temperature compensation.  It
+is never equalized and should not be held on a lead-acid float; when it will
+not be used for a while, a person puts it in the manufacturer's storage
+mode, leaves it at a &%stateOfCharge of 40 to 60 percent, or disconnects
+it.")
+(termFormat EnglishWrittenLanguage LithiumIronPhosphateBattery "lithium iron phosphate battery")
+(termFormat EnglishWrittenLanguage LithiumIronPhosphateBattery "LiFePO4 battery")
+(termFormat EnglishWrittenLanguage LithiumIronPhosphateBattery "LFP battery")
+(recommendedStorageStateOfCharge LithiumIronPhosphateBattery 40 60)
+(recommendedChargeStageVoltagePerCell LithiumIronPhosphateBattery AbsorbChargeStage 3.55 3.60)
+(recommendedChargeStageVoltagePerCell LithiumIronPhosphateBattery FloatChargeStage 3.30 3.35)
+(chargeVoltageTemperatureCoefficient LithiumIronPhosphateBattery 0)
+(monthlySelfDischargePercent LithiumIronPhosphateBattery 1 3)
+
+;; ---------------------------------------------------------------------------
+;; 9. Battery management systems
+;;
+;; Source: Wikipedia, "Battery management system" (revision of 10 December
+;; 2026), with chemistry notes from section 8's sources.  A BMS keeps a
+;; battery inside its safe operating area: it monitors cell voltages,
+;; temperatures and current, estimates state of charge and state of health,
+;; computes charge and discharge current limits, balances the cells, and
+;; protects the battery by opening its own switch or by asking the charger or
+;; load to stop.  As elsewhere in this file, each monitoring and protection
+;; rule is given both untimed (for a snapshot) and inside holdsDuring.
+;; ---------------------------------------------------------------------------
+
+(subclass BatteryCell Battery)
+(documentation BatteryCell EnglishWrittenLanguage "A single electrochemical cell,
+the smallest unit of a &%Battery that has its own pair of electrodes.  A
+battery pack is a &%Battery made of cells connected in series and parallel,
+often grouped into modules; for example a 12 V &%LeadAcidBattery has 6 cells
+and a 12 V &%LithiumIronPhosphateBattery has 4.")
+(termFormat EnglishWrittenLanguage BatteryCell "battery cell")
+(termFormat EnglishWrittenLanguage BatteryCell "cell")
+
+(instance stateOfHealth BinaryPredicate)
+(domain stateOfHealth 1 RechargeableBattery)
+(domain stateOfHealth 2 RealNumber)
+(documentation stateOfHealth EnglishWrittenLanguage "(&%stateOfHealth ?BATTERY
+?PERCENT) means that the &%RechargeableBattery ?BATTERY can now store ?PERCENT
+percent of the charge it could store when new (its &%ratedChargeCapacity).  It
+falls as the battery ages and is cycled; a &%BatteryManagementSystem
+estimates it, and a person uses it to decide when to replace the battery.")
+(termFormat EnglishWrittenLanguage stateOfHealth "state of health")
+(format EnglishWrittenLanguage stateOfHealth "the state of health of %1 is %n %2 percent")
+
+(=>
+  (stateOfHealth ?B ?N)
+  (and
+    (greaterThanOrEqualTo ?N 0)
+    (lessThanOrEqualTo ?N 100)))
+
+(=>
+  (holdsDuring ?T
+    (stateOfHealth ?B ?N))
+  (and
+    (greaterThanOrEqualTo ?N 0)
+    (lessThanOrEqualTo ?N 100)))
+
+(subclass BatteryManagementSystem Controller)
+(subclass BatteryManagementSystem ElectricDevice)
+(documentation BatteryManagementSystem EnglishWrittenLanguage "An electronic
+&%Controller that manages a &%RechargeableBattery (see &%managedBattery), from
+a single &%BatteryCell to a large pack, so that it is safe and lasts.  It
+measures the voltage of the pack and of each cell, the temperature of the
+cells and coolant, and the &%Current into and out of the battery; it
+estimates the battery's &%stateOfCharge (by counting &%AmpereHours) and
+&%stateOfHealth; it computes the &%chargeCurrentLimit and
+&%dischargeCurrentLimit; it balances the cells (&%CellBalancing); and it
+reports all of this, often over a CAN bus, to a &%Charger, an
+&%InverterCharger or a &%PowerSystemController.  When a cell leaves the
+battery's safe operating area (see &%maximumCellVoltage,
+&%minimumCellVoltage, &%chargingTemperatureRange) it takes a
+&%BatteryProtectionAttribute and either opens its own &%Contactor or
+transistor switch or asks the charger or load to stop.  Every
+&%LithiumIonBattery needs one, because its cells are damaged by
+over-voltage, under-voltage and charging out of temperature range.")
+(termFormat EnglishWrittenLanguage BatteryManagementSystem "battery management system")
+(termFormat EnglishWrittenLanguage BatteryManagementSystem "BMS")
+
+(typicalPart BatteryManagementSystem LithiumIonBattery)
+(typicalPart Contactor BatteryManagementSystem)
+
+(=>
+  (instance ?BMS BatteryManagementSystem)
+  (exists (?B)
+    (managedBattery ?BMS ?B)))
+
+(=>
+  (and
+    (instance ?BMS BatteryManagementSystem)
+    (managedBattery ?BMS ?B)
+    (instance ?H Human)
+    (uses ?B ?H))
+  (hasPurpose ?BMS
+    (exists (?N ?M)
+      (and
+        (knows ?H
+          (stateOfCharge ?B ?N))
+        (knows ?H
+          (stateOfHealth ?B ?M))))))
+
+(instance managedBattery BinaryPredicate)
+(domain managedBattery 1 BatteryManagementSystem)
+(domain managedBattery 2 RechargeableBattery)
+(documentation managedBattery EnglishWrittenLanguage "(&%managedBattery ?BMS
+?BATTERY) means that the &%BatteryManagementSystem ?BMS monitors, balances and
+protects the &%RechargeableBattery ?BATTERY.")
+(termFormat EnglishWrittenLanguage managedBattery "managed battery")
+(format EnglishWrittenLanguage managedBattery "%2 is %n managed by %1")
+
+(subclass CentralizedBatteryManagementSystem BatteryManagementSystem)
+(documentation CentralizedBatteryManagementSystem EnglishWrittenLanguage "A
+&%BatteryManagementSystem with one controller wired to every &%BatteryCell.
+It is the cheapest and least expandable kind, and needs many wires.")
+(termFormat EnglishWrittenLanguage CentralizedBatteryManagementSystem "centralized BMS")
+
+(subclass DistributedBatteryManagementSystem BatteryManagementSystem)
+(documentation DistributedBatteryManagementSystem EnglishWrittenLanguage "A
+&%BatteryManagementSystem with a monitoring board on every &%BatteryCell and
+one communication cable to a controller.  It is the most expensive kind and
+the simplest to install.")
+(termFormat EnglishWrittenLanguage DistributedBatteryManagementSystem "distributed BMS")
+
+(subclass ModularBatteryManagementSystem BatteryManagementSystem)
+(documentation ModularBatteryManagementSystem EnglishWrittenLanguage "A
+&%BatteryManagementSystem with a few controllers, each handling a group of
+cells and communicating with the others; a compromise between a
+&%CentralizedBatteryManagementSystem and a
+&%DistributedBatteryManagementSystem.")
+(termFormat EnglishWrittenLanguage ModularBatteryManagementSystem "modular BMS")
+
+(disjoint CentralizedBatteryManagementSystem DistributedBatteryManagementSystem)
+(disjoint CentralizedBatteryManagementSystem ModularBatteryManagementSystem)
+(disjoint DistributedBatteryManagementSystem ModularBatteryManagementSystem)
+
+(subclass ProtectionCircuitModule ElectricalComponent)
+(subclass ProtectionCircuitModule SafetyDevice)
+(documentation ProtectionCircuitModule EnglishWrittenLanguage "A simple circuit
+that disconnects a small &%RechargeableBattery when it is over-charged,
+over-discharged or shorted, without the estimation, balancing and
+communication of a &%BatteryManagementSystem.")
+(termFormat EnglishWrittenLanguage ProtectionCircuitModule "protection circuit module")
+(termFormat EnglishWrittenLanguage ProtectionCircuitModule "PCM")
+
+(subclass SmartBatteryPack RechargeableBattery)
+(documentation SmartBatteryPack EnglishWrittenLanguage "A &%RechargeableBattery
+that contains a &%BatteryManagementSystem with an external data connection,
+so that its charger can read its state and limits; it must be charged by a
+charger that uses that connection.")
+(termFormat EnglishWrittenLanguage SmartBatteryPack "smart battery pack")
+
+(=>
+  (instance ?B SmartBatteryPack)
+  (exists (?BMS)
+    (and
+      (instance ?BMS BatteryManagementSystem)
+      (part ?BMS ?B)
+      (managedBattery ?BMS ?B))))
+
+;; Safe operating area limits.  Voltages are per cell in Volts and
+;; temperatures in degrees Celsius, as plain numbers so that the prover can
+;; compare them with readings stated as (MeasureFn ?N Volt) and
+;; (MeasureFn ?N CelsiusDegree).
+
+(instance maximumCellVoltage BinaryPredicate)
+(domain maximumCellVoltage 1 RechargeableBattery)
+(domain maximumCellVoltage 2 RealNumber)
+(documentation maximumCellVoltage EnglishWrittenLanguage "(&%maximumCellVoltage
+?BATTERY ?VOLTS) means that no &%BatteryCell of ?BATTERY may be charged above
+?VOLTS &%Volts: the upper voltage bound of its safe operating area, for
+example 3.65 V for a &%LithiumIronPhosphateBattery cell.  Above it the
+&%BatteryManagementSystem takes &%CellOverVoltageProtection.")
+(termFormat EnglishWrittenLanguage maximumCellVoltage "maximum cell voltage")
+(format EnglishWrittenLanguage maximumCellVoltage "the maximum cell voltage of %1 is %n %2 volts")
+
+(instance minimumCellVoltage BinaryPredicate)
+(domain minimumCellVoltage 1 RechargeableBattery)
+(domain minimumCellVoltage 2 RealNumber)
+(documentation minimumCellVoltage EnglishWrittenLanguage "(&%minimumCellVoltage
+?BATTERY ?VOLTS) means that no &%BatteryCell of ?BATTERY may be discharged
+below ?VOLTS &%Volts: the lower voltage bound of its safe operating area.
+Below it the &%BatteryManagementSystem takes
+&%CellUnderVoltageProtection.")
+(termFormat EnglishWrittenLanguage minimumCellVoltage "minimum cell voltage")
+(format EnglishWrittenLanguage minimumCellVoltage "the minimum cell voltage of %1 is %n %2 volts")
+
+(=>
+  (and
+    (maximumCellVoltage ?B ?MAX)
+    (minimumCellVoltage ?B ?MIN))
+  (greaterThan ?MAX ?MIN))
+
+(instance chargingTemperatureRange TernaryPredicate)
+(domain chargingTemperatureRange 1 RechargeableBattery)
+(domain chargingTemperatureRange 2 RealNumber)
+(domain chargingTemperatureRange 3 RealNumber)
+(documentation chargingTemperatureRange EnglishWrittenLanguage
+"(&%chargingTemperatureRange ?BATTERY ?LOW ?HIGH) means that ?BATTERY may be
+charged only while its temperature is between ?LOW and ?HIGH degrees Celsius
+(&%CelsiusDegree).  Outside that range its &%BatteryManagementSystem takes
+&%UnderTemperatureProtection or &%OverTemperatureProtection.")
+(termFormat EnglishWrittenLanguage chargingTemperatureRange "charging temperature range")
+(format EnglishWrittenLanguage chargingTemperatureRange "%1 may %n be charged between %2 and %3 degrees Celsius")
+
+(instance chargeCurrentLimit BinaryPredicate)
+(domain chargeCurrentLimit 1 BatteryManagementSystem)
+(domain chargeCurrentLimit 2 RealNumber)
+(documentation chargeCurrentLimit EnglishWrittenLanguage "(&%chargeCurrentLimit
+?BMS ?AMPS) means that the &%BatteryManagementSystem ?BMS currently allows at
+most ?AMPS &%Amperes of &%Charging current into its &%managedBattery (the
+'CCL').  It changes with temperature and state of charge, so it is normally
+stated inside &%holdsDuring; a closed-loop &%Charger reads it and charges no
+faster.")
+(termFormat EnglishWrittenLanguage chargeCurrentLimit "charge current limit")
+(format EnglishWrittenLanguage chargeCurrentLimit "the charge current limit of %1 is %n %2 amperes")
+
+(instance dischargeCurrentLimit BinaryPredicate)
+(domain dischargeCurrentLimit 1 BatteryManagementSystem)
+(domain dischargeCurrentLimit 2 RealNumber)
+(documentation dischargeCurrentLimit EnglishWrittenLanguage
+"(&%dischargeCurrentLimit ?BMS ?AMPS) means that the &%BatteryManagementSystem
+?BMS currently allows at most ?AMPS &%Amperes of &%Discharging current out of
+its &%managedBattery (the 'DCL').")
+(termFormat EnglishWrittenLanguage dischargeCurrentLimit "discharge current limit")
+(format EnglishWrittenLanguage dischargeCurrentLimit "the discharge current limit of %1 is %n %2 amperes")
+
+;; Protection states.
+
+(subclass BatteryProtectionAttribute DeviceStateAttribute)
+(documentation BatteryProtectionAttribute EnglishWrittenLanguage "The class of
+&%DeviceStateAttributes that a &%BatteryManagementSystem takes when its
+&%managedBattery leaves its safe operating area.  Several can hold at once.
+Those in &%ChargeInhibitingProtectionAttribute stop &%Charging of the
+battery; those in &%DischargeInhibitingProtectionAttribute stop
+&%Discharging.")
+(termFormat EnglishWrittenLanguage BatteryProtectionAttribute "battery protection state")
+
+(subclass ChargeInhibitingProtectionAttribute BatteryProtectionAttribute)
+(documentation ChargeInhibitingProtectionAttribute EnglishWrittenLanguage "A
+&%BatteryProtectionAttribute in which the &%BatteryManagementSystem lets no
+&%Charging of its &%managedBattery take place.")
+(termFormat EnglishWrittenLanguage ChargeInhibitingProtectionAttribute "charge-inhibiting protection")
+
+(subclass DischargeInhibitingProtectionAttribute BatteryProtectionAttribute)
+(documentation DischargeInhibitingProtectionAttribute EnglishWrittenLanguage "A
+&%BatteryProtectionAttribute in which the &%BatteryManagementSystem lets no
+&%Discharging of its &%managedBattery take place.")
+(termFormat EnglishWrittenLanguage DischargeInhibitingProtectionAttribute "discharge-inhibiting protection")
+
+(instance CellOverVoltageProtection ChargeInhibitingProtectionAttribute)
+(documentation CellOverVoltageProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem one of whose cells
+is above the &%maximumCellVoltage.  Charging stops; discharging may
+continue.")
+(termFormat EnglishWrittenLanguage CellOverVoltageProtection "cell over-voltage protection")
+
+(instance CellUnderVoltageProtection DischargeInhibitingProtectionAttribute)
+(documentation CellUnderVoltageProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem one of whose cells
+is below the &%minimumCellVoltage.  Discharging stops; charging may
+continue, and is how the battery recovers.")
+(termFormat EnglishWrittenLanguage CellUnderVoltageProtection "cell under-voltage protection")
+
+(instance ChargeOverCurrentProtection ChargeInhibitingProtectionAttribute)
+(documentation ChargeOverCurrentProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem whose battery is
+being charged faster than its &%chargeCurrentLimit.")
+(termFormat EnglishWrittenLanguage ChargeOverCurrentProtection "charge over-current protection")
+
+(instance DischargeOverCurrentProtection DischargeInhibitingProtectionAttribute)
+(documentation DischargeOverCurrentProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem whose battery is
+being discharged faster than its &%dischargeCurrentLimit, including a short
+circuit.")
+(termFormat EnglishWrittenLanguage DischargeOverCurrentProtection "discharge over-current protection")
+
+(instance OverTemperatureProtection ChargeInhibitingProtectionAttribute)
+(instance OverTemperatureProtection DischargeInhibitingProtectionAttribute)
+(documentation OverTemperatureProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem whose battery is
+hotter than its safe operating area allows.  Both charging and discharging
+stop.")
+(termFormat EnglishWrittenLanguage OverTemperatureProtection "over-temperature protection")
+
+(instance UnderTemperatureProtection ChargeInhibitingProtectionAttribute)
+(documentation UnderTemperatureProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem whose battery is
+too cold to charge without damage (lithium plating in a
+&%LithiumIonBattery).  Charging stops; discharging may continue.")
+(termFormat EnglishWrittenLanguage UnderTemperatureProtection "under-temperature protection")
+
+(instance GroundFaultProtection DischargeInhibitingProtectionAttribute)
+(instance GroundFaultProtection ChargeInhibitingProtectionAttribute)
+(documentation GroundFaultProtection EnglishWrittenLanguage "The
+&%BatteryProtectionAttribute of a &%BatteryManagementSystem that has detected
+current leaking from a high-voltage battery to its enclosure or other
+conductors a person could touch.  The battery is disconnected.")
+(termFormat EnglishWrittenLanguage GroundFaultProtection "ground fault protection")
+
+;; Protection takes the BMS into a protection state ...
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (maximumCellVoltage ?B ?MAX)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (measure ?C
+      (MeasureFn ?V Volt))
+    (greaterThan ?V ?MAX))
+  (deviceState ?BMS CellOverVoltageProtection))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (maximumCellVoltage ?B ?MAX)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (holdsDuring ?T
+      (measure ?C
+        (MeasureFn ?V Volt)))
+    (greaterThan ?V ?MAX))
+  (holdsDuring ?T
+    (deviceState ?BMS CellOverVoltageProtection)))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (minimumCellVoltage ?B ?MIN)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (measure ?C
+      (MeasureFn ?V Volt))
+    (lessThan ?V ?MIN))
+  (deviceState ?BMS CellUnderVoltageProtection))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (minimumCellVoltage ?B ?MIN)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (holdsDuring ?T
+      (measure ?C
+        (MeasureFn ?V Volt)))
+    (lessThan ?V ?MIN))
+  (holdsDuring ?T
+    (deviceState ?BMS CellUnderVoltageProtection)))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (chargingTemperatureRange ?B ?LOW ?HIGH)
+    (measure ?B
+      (MeasureFn ?TEMP CelsiusDegree))
+    (lessThan ?TEMP ?LOW))
+  (deviceState ?BMS UnderTemperatureProtection))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (chargingTemperatureRange ?B ?LOW ?HIGH)
+    (measure ?B
+      (MeasureFn ?TEMP CelsiusDegree))
+    (greaterThan ?TEMP ?HIGH))
+  (deviceState ?BMS OverTemperatureProtection))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (chargeCurrentLimit ?BMS ?L)
+    (instance ?CH Charging)
+    (destination ?CH ?B)
+    (measure ?CH
+      (MeasureFn ?A Ampere))
+    (greaterThan ?A ?L))
+  (deviceState ?BMS ChargeOverCurrentProtection))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (dischargeCurrentLimit ?BMS ?L)
+    (instance ?D Discharging)
+    (origin ?D ?B)
+    (measure ?D
+      (MeasureFn ?A Ampere))
+    (greaterThan ?A ?L))
+  (deviceState ?BMS DischargeOverCurrentProtection))
+
+;; ... and a protection state stops charging, discharging or both.
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (deviceState ?BMS ?P)
+    (instance ?P ChargeInhibitingProtectionAttribute))
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (destination ?CH ?B)))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (holdsDuring ?T
+      (deviceState ?BMS ?P))
+    (instance ?P ChargeInhibitingProtectionAttribute))
+  (holdsDuring ?T
+    (not
+      (exists (?CH)
+        (and
+          (instance ?CH Charging)
+          (destination ?CH ?B))))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (deviceState ?BMS ?P)
+    (instance ?P DischargeInhibitingProtectionAttribute))
+  (not
+    (exists (?D)
+      (and
+        (instance ?D Discharging)
+        (origin ?D ?B)))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (holdsDuring ?T
+      (deviceState ?BMS ?P))
+    (instance ?P DischargeInhibitingProtectionAttribute))
+  (holdsDuring ?T
+    (not
+      (exists (?D)
+        (and
+          (instance ?D Discharging)
+          (origin ?D ?B))))))
+
+;; Snapshot shortcuts.  Each follows from two rules above, but the prover
+;; does not reliably chain a reading to a protection state and then to a ban
+;; on charging or discharging within its time limit, so the composed rules
+;; are stated directly.
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (maximumCellVoltage ?B ?MAX)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (measure ?C
+      (MeasureFn ?V Volt))
+    (greaterThan ?V ?MAX))
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (destination ?CH ?B)))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (minimumCellVoltage ?B ?MIN)
+    (instance ?C BatteryCell)
+    (part ?C ?B)
+    (measure ?C
+      (MeasureFn ?V Volt))
+    (lessThan ?V ?MIN))
+  (not
+    (exists (?D)
+      (and
+        (instance ?D Discharging)
+        (origin ?D ?B)))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (chargingTemperatureRange ?B ?LOW ?HIGH)
+    (measure ?B
+      (MeasureFn ?TEMP CelsiusDegree))
+    (lessThan ?TEMP ?LOW))
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (destination ?CH ?B)))))
+
+(=>
+  (and
+    (managedBattery ?BMS ?B)
+    (chargingTemperatureRange ?B ?LOW ?HIGH)
+    (measure ?B
+      (MeasureFn ?TEMP CelsiusDegree))
+    (greaterThan ?TEMP ?HIGH))
+  (not
+    (exists (?CH)
+      (and
+        (instance ?CH Charging)
+        (destination ?CH ?B)))))
+
+;; Cell balancing.
+
+(subclass CellBalancing ElectricTransmission)
+(documentation CellBalancing EnglishWrittenLanguage "An &%ElectricTransmission
+in which a &%BatteryManagementSystem evens out the charge of the
+&%BatteryCells of one battery, so that the weakest cell does not limit the
+capacity of the whole battery and no cell is over-charged or over-discharged
+while the others are not.  It is the &%LithiumIonBattery counterpart of
+equalization (&%EqualizeChargeStage), which lithium batteries never receive.
+Balancing by cell voltage alone works poorly for a
+&%LithiumIronPhosphateBattery, whose voltage hardly changes over most of its
+&%stateOfCharge.")
+(termFormat EnglishWrittenLanguage CellBalancing "cell balancing")
+
+(=>
+  (instance ?CB CellBalancing)
+  (exists (?B ?C1 ?C2)
+    (and
+      (instance ?B Battery)
+      (patient ?CB ?B)
+      (instance ?C1 BatteryCell)
+      (instance ?C2 BatteryCell)
+      (part ?C1 ?B)
+      (part ?C2 ?B)
+      (not
+        (equal ?C1 ?C2)))))
+
+(=>
+  (instance ?CB CellBalancing)
+  (exists (?BMS)
+    (and
+      (instance ?BMS BatteryManagementSystem)
+      (instrument ?CB ?BMS))))
+
+(subclass PassiveCellBalancing CellBalancing)
+(documentation PassiveCellBalancing EnglishWrittenLanguage "&%CellBalancing that
+drains the most-charged cells through a resistor (&%ResistorElement), turning
+their extra charge into heat.  It is simple and cheap, but wastes energy.")
+(termFormat EnglishWrittenLanguage PassiveCellBalancing "passive cell balancing")
+(termFormat EnglishWrittenLanguage PassiveCellBalancing "dissipative balancing")
+
+(=>
+  (instance ?CB PassiveCellBalancing)
+  (exists (?R)
+    (and
+      (instance ?R ResistorElement)
+      (instrument ?CB ?R))))
+
+(subclass ActiveCellBalancing CellBalancing)
+(documentation ActiveCellBalancing EnglishWrittenLanguage "&%CellBalancing that
+moves charge from the most-charged cells to the least-charged cells, so that
+little energy is lost.")
+(termFormat EnglishWrittenLanguage ActiveCellBalancing "active cell balancing")
+(termFormat EnglishWrittenLanguage ActiveCellBalancing "redistributive balancing")
+
+(=>
+  (instance ?CB ActiveCellBalancing)
+  (exists (?C1 ?C2)
+    (and
+      (instance ?C1 BatteryCell)
+      (instance ?C2 BatteryCell)
+      (origin ?CB ?C1)
+      (destination ?CB ?C2)
+      (not
+        (equal ?C1 ?C2)))))
+
+(disjoint PassiveCellBalancing ActiveCellBalancing)
