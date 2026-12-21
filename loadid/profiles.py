@@ -68,6 +68,7 @@ class Inventory:
     site_class: str
     devices: List[Device]
     baseline_w: Optional[Tuple[float, float]] = None
+    dc_shunt: Optional[Dict] = None    # FLEXnet DC shunt settings, see mate3.DCShunt
 
 
 def load_profiles(path: Path = DEFAULT_PROFILES) -> Dict[str, DeviceProfile]:
@@ -105,6 +106,8 @@ def load_inventory(path: Path, profiles: Dict[str, DeviceProfile]) -> Inventory:
     rated power of that particular device, which sharpens recognition a lot.
     ``always_on`` overrides the profile.  ``baseline_w`` is the range of the
     small loads that are not listed; it is estimated from the data if omitted.
+    ``dc_shunt`` names the FLEXnet DC shunt that measures the inverter, e.g.
+    ``{"shunt": "A", "measures": "inverter"}`` (see :class:`loadid.mate3.DCShunt`).
     """
     data = json.loads(Path(path).read_text())
     devices = []
@@ -126,4 +129,4 @@ def load_inventory(path: Path, profiles: Dict[str, DeviceProfile]) -> Inventory:
     bl = data.get("baseline_w")
     return Inventory(data.get("site", "PowerSystem"),
                      data.get("site_class", "SolarBatteryPowerSystem"),
-                     devices, tuple(bl) if bl else None)
+                     devices, tuple(bl) if bl else None, data.get("dc_shunt"))

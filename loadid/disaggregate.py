@@ -48,6 +48,7 @@ class Settings:
     long_stay_cost: float = 3.0
     hazard: float = 0.5             # cost per mean state duration spent in a state
     edge_weight: float = 2.0
+    ripple: bool = False            # allow for modulated loads' drift at steps (hurt in tests)
     sigma_floor_w: float = 15.0
     sigma_rel: float = 0.03
     init_rounds: int = 4            # devices that may already be on at the start
@@ -116,12 +117,26 @@ class Recognizer:
             self.sess_rng.append(p.session_range())
         self.always = [d.profile.always_on for d in self.devs]
         self.forward = [d.profile.forward_only for d in self.devs]
+        self.entry_max = []
+        for d in self.devs:
+            k = next((i for i, st in enumerate(d.profile.states) if st.hi >= 50.0), 0)
+            self.entry_max.append(k + 1)
+        self.ripple_var = [(0.2 * max(self.mid[i][1:])) ** 2
+                           if d.profile.profile == "ModulatedElectronicLoadProfile" else 0.0
+                           for i, d in enumerate(self.devs)]
         self.cheap_start = [d.profile.always_on or d.profile.profile in
                             ("CyclicMotorLoadProfile", "AlwaysOnBaselineLoadProfile") for d in self.devs]
         self.motor = [d.profile.profile in MOTOR_PROFILES and d.profile.surge_ratio >= 1.5
                       for d in self.devs]
-        self.sigma0 = max(self.cfg.sigma_floor_w, 0.35 * resolution_w)
-        self.silent_w = default_threshold(resolution_w)
+        self.sigma0 = self._sigma0(resolution_w)
+
+    def _sigma0(self, res_w: float) -> float:
+        return max(self.cfg.sigma_floor_w, 0.35 * res_w)
+
+    @staticmethod
+    def _silent_w(seg: Segment) -> float:
+        """Devices drawing less than this cannot be seen switching."""
+        return default_threshold(seg.res_w)
 
     # -- scoring ---------------------------------------------------------
     def _sums(self, states: Sequence[int]) -> Tuple[float, float]:
@@ -137,7 +152,7 @@ class Recognizer:
         the prediction vaguer and so score lower unless they are needed.
         """
         p = seg.mean_w
-        var = var + self.sigma0 ** 2 + (self.cfg.sigma_rel * p) ** 2
+        var = var + self._sigma0(seg.res_w) ** 2 + (self.cfg.sigma_rel * p) ** 2
         weight = 1.0 + math.log1p(seg.duration / 20.0)
         return weight * (-0.5 * (p - mid) ** 2 / var - 0.5 * math.log(var))
 
@@ -151,11 +166,13 @@ class Recognizer:
         if seg.gap_before:
             return 0.0
         dp = seg.mean_w - prev.mean_w
-        pred, var = 0.0, self.sigma0 ** 2 + (self.cfg.sigma_rel * abs(dp)) ** 2
+        pred, var = 0.0, self._sigma0(max(seg.res_w, prev.res_w)) ** 2 + (self.cfg.sigma_rel * abs(dp)) ** 2
         for d, (a, b) in enumerate(zip(h.states, st)):
             if a != b:
                 pred += self.mid[d][b] - self.mid[d][a]
                 var += self.var[d][a] + self.var[d][b]
+            elif a and self.cfg.ripple:
+                var += self.ripple_var[d]          # a TV's draw drifts with the picture
         return self.cfg.edge_weight * (-0.5 * (dp - pred) ** 2 / var - 0.5 * math.log(var))
 
     def _transition(self, h: _Hyp, changes: Sequence[Tuple[int, int]], seg: Segment,
@@ -184,7 +201,7 @@ class Recognizer:
                 c += cfg.short_stay_cost * (1 - h.durs[d] / mn)
             cost += c
         visible = sum(1 for d, s_new in changes
-                      if abs(self.mid[d][s_new] - self.mid[d][h.states[d]]) >= self.silent_w)
+                      if abs(self.mid[d][s_new] - self.mid[d][h.states[d]]) >= self._silent_w(seg))
         if visible > 1 and not first:
             cost += cfg.multi_change_cost * (visible - 1)
         if seg.gap_before:
@@ -212,7 +229,12 @@ class Recognizer:
             for s in range(len(self.mid[d])):
                 if s == s_cur or (self.always[d] and s == 0):
                     continue
-                if self.forward[d] and s and (s < s_cur or (s_cur == 0 and s != 1)):
+                # A use begins in a device's first listed state (an oven heats
+                # before it holds), or in the first one that draws visible
+                # power when the earlier ones do not (a washer fills unseen).
+                if s_cur == 0 and s > self.entry_max[d]:
+                    continue
+                if self.forward[d] and s and s < s_cur:
                     continue
                 out.append((d, s))
         return out
@@ -224,7 +246,7 @@ class Recognizer:
         # Devices drawing less than one switching step turn off unseen; let
         # them do so alongside any visible event.
         silent = [(d, 0) for d, st in enumerate(h.states)
-                  if st and not self.always[d] and self.mid[d][st] - self.mid[d][0] < self.silent_w]
+                  if st and not self.always[d] and self.mid[d][st] - self.mid[d][0] < self._silent_w(seg)]
         for c in list(cands):
             for so in silent:
                 if all(x[0] != so[0] for x in c):
@@ -232,7 +254,7 @@ class Recognizer:
         if self.cfg.max_changes >= 2 and singles:
             mid, _ = self._sums(h.states)
             need = seg.mean_w - mid
-            if abs(need) > 2 * self.sigma0:
+            if abs(need) > 2 * self._sigma0(seg.res_w):
                 def delta(c: Tuple[int, int]) -> float:
                     d, s = c
                     return self.mid[d][s] - self.mid[d][h.states[d]]

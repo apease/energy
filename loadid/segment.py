@@ -19,6 +19,7 @@ class Segment:
     n: int
     peak_w: Optional[float] = None   # start-up surge seen at the switching event
     gap_before: bool = False         # data missing just before this segment
+    res_w: float = 120.0             # measurement resolution over the plateau
 
     @property
     def duration(self) -> float:
@@ -42,7 +43,7 @@ def default_threshold(resolution_w: float) -> float:
     """
     if resolution_w >= 60:
         return max(40.0, 1.05 * resolution_w)
-    return max(25.0, 3 * resolution_w)
+    return max(40.0, 3 * resolution_w)   # fine (DC shunt) data: above lighting-level ripple
 
 
 def segment(series: PowerSeries, threshold_w: Optional[float] = None,
@@ -64,7 +65,9 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
     if max_gap_s is None:
         max_gap_s = max(10 * step, 30.0)
     if threshold_w is None:
-        threshold_w = default_threshold(series.resolution_w)
+        thr = np.array([default_threshold(r) for r in series.res])
+    else:
+        thr = np.full(len(t), float(threshold_w))
     wf = median_filter(w, filter_k)
 
     segs: List[Segment] = []
@@ -75,7 +78,8 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
         vals = w[s:end_idx]
         if len(vals):
             segs.append(Segment(float(t[s]), float(end_t), float(np.mean(vals)),
-                                float(np.std(vals)), len(vals), state["peak"], state["gap"]))
+                                float(np.std(vals)), len(vals), state["peak"], state["gap"],
+                                float(np.median(series.res[s:end_idx]))))
         state["start"] = end_idx
 
     pending: List[int] = []
@@ -87,6 +91,7 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
             continue
         s = state["start"]
         level = float(np.median(wf[s:i][-30:]))
+        threshold_w = thr[i]
         if abs(wf[i] - level) > threshold_w:
             pending.append(i)
         else:

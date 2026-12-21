@@ -20,7 +20,11 @@ python -m loadid analyze /media/sdcard/*.CSV --inventory examples/inventory.json
 # Record the live Data Stream (set the MATE3's Data Stream target to this machine and port)
 python -m loadid listen --port 57027 --out stream.tsv
 python -m loadid analyze stream.tsv --inventory examples/inventory.json --kif live.kif
+# With a FLEXnet DC whose shunt A is on the inverter's battery cable (or put
+# "dc_shunt": {"shunt": "A", "measures": "inverter"} in the inventory)
+python -m loadid analyze /media/sdcard/*.CSV --inventory examples/inventory.json --dc-shunt A --kif today.kif
 # Simulate a day from a scenario, analyse it, and score the result against the known truth
+# (add --fndc to simulate the FLEXnet DC as well)
 python -m loadid simulate --inventory examples/inventory.json --scenario examples/scenario.json \
     --calibration examples/calibration.json
 ```
@@ -30,6 +34,9 @@ python -m loadid simulate --inventory examples/inventory.json --scenario example
 ## How it works
 
 1. **Load power** (`mate3.py`). For each FX or FXR inverter, and for each leg of a Radian, the load current is inverter current plus buy current minus charger current. Multiplying it by the AC output voltage gives power, which is summed over inverters and legs. For a 230 V FX unit (misc bit 1) the parser doubles the voltages and halves the currents, as OutBack's decoding table specifies. Records with a bad checksum are dropped.
+   - **FLEXnet DC input (optional).** The FN-DC reports shunt currents in tenths of an amp, about 5 W at 48 V. Name the shunt on the inverter's battery cable with `--dc-shunt A` (or B or C). If the shunt carries the whole battery's current, use `battery:A`, and the charge controllers' output current is added back. The inverter's DC draw is the shunt current times the battery voltage, and AC load is modelled as efficiency × DC draw + offset, where the offset accounts for the inverter's own idle use.
+
+     The tool fits efficiency and offset by least squares against the coarse AC-side load, using every sample where the inverter is only inverting, so no nameplate figures are needed. The analysis notes report the fitted line; a simulation recovered 0.94 × DC − 38 W against a true 0.93 × DC − 28 W. The fine values replace the coarse ones on inverting-only samples. While grid or generator power passes through to the loads, the DC side can't see them, so those samples keep the AC value. Each sample carries its own resolution, which the later stages use.
 2. **Plateaus** (`segment.py`). A median filter removes rounding flicker and single-sample spikes. A new plateau starts when the filtered power stays more than one amp-step away from the current level. Each plateau's mean is taken from the raw samples, which averages out some of the rounding. A spike at a switching edge is kept as the start-up surge.
 3. **Search** (`disaggregate.py`). This is a beam search over joint states of every device in the inventory: off, or one of the device's states, such as a dishwasher's wash pump or heating. Each hypothesis is scored on four things:
    - **Fit:** how well it explains each plateau's power. Each device contributes the middle of its power range, with an uncertainty set by the width of that range.
@@ -43,8 +50,9 @@ python -m loadid simulate --inventory examples/inventory.json --scenario example
 
 ## Limits
 
-- **Resolution.** The MATE3 reports AC currents in whole amps, so one step is about 120 W on a 120 V leg. Loads under about 150 W, such as LED lighting, a TV, a laptop or a coffee maker's keep-warm, are seen only when they push the total across a rounding boundary. Treat guesses about them as weak; the calibration gives them low confidence.
+- **Resolution without a FLEXnet DC.** The MATE3 reports AC currents in whole amps, so one step is about 120 W on a 120 V leg. Loads under about 150 W, such as LED lighting, a TV, a laptop or a coffee maker's keep-warm, are seen only when they push the total across a rounding boundary. Treat guesses about them as weak; the calibration gives them low confidence.
 - **Similar devices are confused.** A 1.1 kW toaster and a 1.2 kW microwave look alike, as do a fridge and a freezer. Giving each device's measured power in the inventory (`"states": {"heating": [1800, 2000]}`) helps more than anything else.
 - **Inrush surges** last under a second and appear only if the log interval is 1 second.
 - **Times** are the MATE3's local clock.
-- **Better data.** A FLEXnet DC shunt on the inverter's battery cable measures 0.1 A at battery voltage, roughly 5 W at 48 V. Using its readings as a second, finer measure of load is the obvious next improvement.
+- **Use the FLEXnet DC if you have one.** On three simulated days with the example inventory, mean F1 (overlap of estimated and true running time) rose from 0.62 with AC currents alone to 0.77 with the shunt. Fridge and freezer rose from about 0.44 to 0.88, lights from 0.31 to 0.73, and the microwave from 0.46 to 1.00. TVs and PCs, whose draw drifts with use, stay hard (about 0.3 to 0.5). Re-run `loadid calibrate` after adding `dc_shunt` to the inventory, because calibration simulates the same measurement setup.
+- **DC loads.** In `battery` mode, any DC loads wired to the battery are counted as inverter draw.

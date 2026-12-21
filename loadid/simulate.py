@@ -164,9 +164,27 @@ def _checksum(fields: List[str]) -> str:
     return f"{sum(int(c) for f in fields for c in f if c.isdigit()):03d}"
 
 
+#: The simulated inverter's DC draw: AC load / efficiency + idle consumption.
+SIM_EFFICIENCY = 0.93
+SIM_IDLE_W = 30.0
+
+
+def _fndc_fields(dc_w: float, vbatt: float) -> List[str]:
+    """A FLEXnet DC record with shunt A on the inverter cable (discharging)."""
+    amps = -dc_w / vbatt
+    status = 8 if amps < 0 else 0
+    f = ["02", "4", f"{min(9999, int(round(abs(amps) * 10))):04d}", "0000", "0000", "00", "00000",
+         f"{int(round(vbatt * 10)):03d}", "085", "011", f"{status:02d}", "35"]
+    return f + [_checksum(f)]
+
+
 def encode_sd_csv(t: np.ndarray, w: np.ndarray, split: np.ndarray, out: Path,
-                  inverter: str = "fxr", seed: int = 2) -> None:
-    """Write MATE3 Excel-mode SD-card rows with whole-amp currents."""
+                  inverter: str = "fxr", seed: int = 2, fndc: bool = False) -> None:
+    """Write MATE3 Excel-mode SD-card rows with whole-amp currents.
+
+    With ``fndc``, each sample also gets a FLEXnet DC record whose shunt A
+    measures the inverter's battery cable in tenths of an ampere.
+    """
     rng = np.random.default_rng(seed)
     with open(out, "w", newline="") as fh:
         wr = csv.writer(fh)
@@ -179,6 +197,10 @@ def encode_sd_csv(t: np.ndarray, w: np.ndarray, split: np.ndarray, out: Path,
                 f = ["00", "5", f"{amps:02d}", "00", "00", "000", f"{v:03d}", "00", "02",
                      "000", "00", "512", "000", "000"]
                 wr.writerow([date_s, time_s] + f + [_checksum(f)])
+                if fndc:
+                    vb = 51.2 + float(rng.normal(0, 0.05)) - 0.00005 * wi
+                    dcw = wi / SIM_EFFICIENCY + SIM_IDLE_W + float(rng.normal(0, 2.0))
+                    wr.writerow([date_s, time_s] + _fndc_fields(dcw, vb))
             else:
                 v1, v2 = 120 + int(rng.integers(-1, 2)), 120 + int(rng.integers(-1, 2))
                 l1 = (wi - si) * 0.6 + si / 2                 # 120 V loads lean to L1
@@ -188,6 +210,10 @@ def encode_sd_csv(t: np.ndarray, w: np.ndarray, split: np.ndarray, out: Path,
                      f"{a2:02d}", "00", "00", "00", "000", "000", f"{v2:03d}", "02", "000",
                      "00", "512", "000", "000"]
                 wr.writerow([date_s, time_s] + f + [_checksum(f)])
+                if fndc:
+                    vb = 51.2 + float(rng.normal(0, 0.05)) - 0.00005 * wi
+                    dcw = wi / SIM_EFFICIENCY + SIM_IDLE_W + float(rng.normal(0, 2.0))
+                    wr.writerow([date_s, time_s] + _fndc_fields(dcw, vb))
 
 
 def evaluate(activities, truth: List[TruthInterval], devices: List[str]) -> Dict[str, Dict[str, float]]:

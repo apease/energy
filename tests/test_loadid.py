@@ -100,3 +100,46 @@ def test_profiles_cover_kif_classes():
     kif = (ROOT / "kif" / "ApplianceLoadProfiles.kif").read_text()
     for cls in PROFILES:
         assert f"(typicalLoadProfile {cls} " in kif
+
+
+def _ck(f):
+    return f + [f"{sum(int(c) for x in f for c in x):03d}"]
+
+
+def test_fndc_decoding_sign_and_enable():
+    f = _ck(["02", "4", "0123", "0045", "0000", "00", "00000", "512", "085", "001", "08", "35"])
+    s = mate3.decode_fndc(f)
+    assert s.shunts["A"] == pytest.approx(-12.3)      # status 8: shunt A negative
+    assert s.shunts["B"] == pytest.approx(4.5)
+    assert s.battery_v == pytest.approx(51.2)
+    assert s.enabled == {"A": True, "B": True, "C": False}
+
+
+def test_dc_shunt_spec():
+    assert mate3.DCShunt.parse("B").measures == "inverter"
+    assert mate3.DCShunt.parse("battery:a").shunt == "A"
+    with pytest.raises(ValueError):
+        mate3.DCShunt.parse("D")
+
+
+def test_fndc_fusion_fits_efficiency_and_refines_resolution(tmp_path):
+    t = 1.0e9 + np.arange(1200, dtype=float)
+    w = 200 + 600 * (np.arange(1200) // 200 % 3) + 30 * np.sin(np.arange(1200) / 7)
+    sd = tmp_path / "sd.csv"
+    simulate.encode_sd_csv(t, w, np.zeros_like(w), sd, fndc=True)
+    ac = mate3.read_sd_csv([sd])
+    fused = mate3.read_sd_csv([sd], dc=mate3.DCShunt("A"))
+    assert ac.resolution_w > 100 and fused.resolution_w < 10
+    assert "fitted" in fused.notes[-1]
+    assert np.abs(fused.w - w).mean() < 0.3 * np.abs(ac.w - w).mean()
+
+
+def test_battery_shunt_adds_back_charge_controller_output():
+    inv = mate3.decode(_ck("00,5,10,00,00,000,120,00,02,000,00,512,000,000".split(",")))
+    fndc = mate3.decode(_ck(["02", "4", "0100", "0000", "0000", "00", "00000", "500", "085", "011", "00", "35"]))
+    cc = mate3.decode(_ck("03,3,00,30,12,100,045,0,00,000,02,500,0100,000".split(",")))
+    assert isinstance(cc, mate3.CCSample) and cc.output_a == pytest.approx(30.0)
+    samples = {0.0: {("i", 0): inv, ("f", 2): fndc, ("c", 3): cc}}
+    s = mate3._combine(samples, mate3.DCShunt("A", "battery", efficiency=1.0, offset_w=0.0), [])
+    # battery charging at +10 A while the controller delivers 30 A: the inverter draws 20 A
+    assert s.w[0] == pytest.approx(20 * 50.0)

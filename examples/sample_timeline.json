@@ -2,7 +2,7 @@
   "site": "HomeSystem",
   "baseline_w": [
     0.0,
-    41.65
+    42.0
   ],
   "activities": [
     {
@@ -35,7 +35,7 @@
       "start": "2026-12-20T06:07:13",
       "end": "2026-12-20T06:11:00",
       "minutes": 3.78,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 3.78
       },
@@ -45,38 +45,49 @@
       "device": "KitchenFridge",
       "sumo_class": "Refrigerator",
       "start": "2026-12-20T06:34:54",
-      "end": "2026-12-20T06:43:31",
-      "minutes": 8.62,
-      "confidence": 0.908,
+      "end": "2026-12-20T06:43:32",
+      "minutes": 8.63,
+      "confidence": 0.951,
       "states_minutes": {
-        "compressor": 8.62
+        "compressor": 8.63
       },
-      "mean_total_load_w": 615
+      "mean_total_load_w": 616
     },
     {
       "device": "LivingRoomLights",
       "sumo_class": "LedBulb",
       "start": "2026-12-20T06:34:54",
-      "end": "2026-12-20T06:40:00",
-      "minutes": 5.1,
-      "confidence": 0.092,
+      "end": "2026-12-20T07:30:00",
+      "minutes": 55.1,
+      "confidence": 0.076,
       "states_minutes": {
-        "lit": 5.1
+        "lit": 55.1
       },
-      "mean_total_load_w": 241
+      "mean_total_load_w": 532
     },
     {
       "device": "KitchenCoffeeMaker",
       "sumo_class": "CoffeeMaker",
       "start": "2026-12-20T06:40:00",
-      "end": "2026-12-20T07:30:00",
-      "minutes": 50.0,
-      "confidence": 0.081,
+      "end": "2026-12-20T06:49:02",
+      "minutes": 9.03,
+      "confidence": 0.079,
       "states_minutes": {
-        "brewing": 9.03,
-        "keep_warm": 40.97
+        "brewing": 9.03
       },
-      "mean_total_load_w": 562
+      "mean_total_load_w": 1085
+    },
+    {
+      "device": "ChestFreezer",
+      "sumo_class": "Freezer",
+      "start": "2026-12-20T06:50:00",
+      "end": "2026-12-20T07:02:00",
+      "minutes": 12.0,
+      "confidence": 0.48,
+      "states_minutes": {
+        "compressor": 12.0
+      },
+      "mean_total_load_w": 920
     },
     {
       "device": "KitchenKettle",
@@ -84,33 +95,33 @@
       "start": "2026-12-20T06:50:00",
       "end": "2026-12-20T06:54:00",
       "minutes": 4.0,
-      "confidence": 0.947,
+      "confidence": 0.95,
       "states_minutes": {
         "heating": 4.0
       },
       "mean_total_load_w": 2043
     },
     {
-      "device": "OfficePC",
-      "sumo_class": "PersonalComputer",
+      "device": "LivingRoomTV",
+      "sumo_class": "TelevisionSet",
       "start": "2026-12-20T06:54:00",
       "end": "2026-12-20T07:05:00",
       "minutes": 11.0,
-      "confidence": 0.306,
+      "confidence": 0.275,
       "states_minutes": {
         "on": 11.0
       },
       "mean_total_load_w": 653
     },
     {
-      "device": "KitchenToaster",
-      "sumo_class": "Toaster",
+      "device": "KitchenMicrowave",
+      "sumo_class": "Microwave",
       "start": "2026-12-20T07:02:00",
       "end": "2026-12-20T07:05:00",
       "minutes": 3.0,
-      "confidence": 0.5,
+      "confidence": 0.419,
       "states_minutes": {
-        "toasting": 3.0
+        "cooking": 3.0
       },
       "mean_total_load_w": 1438
     },
@@ -120,7 +131,7 @@
       "start": "2026-12-20T07:30:00",
       "end": "2026-12-20T07:38:00",
       "minutes": 8.0,
-      "confidence": 0.727,
+      "confidence": 0.696,
       "states_minutes": {
         "drying": 8.0
       },
@@ -132,7 +143,7 @@
       "start": "2026-12-20T07:33:31",
       "end": "2026-12-20T07:36:29",
       "minutes": 2.97,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 2.97
       },
@@ -144,7 +155,7 @@
       "start": "2026-12-20T07:38:00",
       "end": "2026-12-20T07:50:24",
       "minutes": 12.4,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 12.4
       },
@@ -156,7 +167,7 @@
       "start": "2026-12-20T07:41:03",
       "end": "2026-12-20T07:50:24",
       "minutes": 9.35,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 9.35
       },
@@ -168,7 +179,7 @@
       "start": "2026-12-20T08:07:56",
       "end": "2026-12-20T08:21:48",
       "minutes": 13.87,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 13.87
       },
@@ -180,7 +191,7 @@
       "start": "2026-12-20T08:07:56",
       "end": "2026-12-20T08:11:31",
       "minutes": 3.58,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 3.58
       },
@@ -192,7 +203,7 @@
       "start": "2026-12-20T08:11:31",
       "end": "2026-12-20T08:13:27",
       "minutes": 1.93,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 1.93
       },
@@ -204,7 +215,7 @@
       "start": "2026-12-20T08:13:27",
       "end": "2026-12-20T08:21:48",
       "minutes": 8.35,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 8.35
       },
@@ -216,7 +227,7 @@
       "start": "2026-12-20T08:49:38",
       "end": "2026-12-20T08:51:09",
       "minutes": 1.52,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 1.52
       },
@@ -228,7 +239,7 @@
       "start": "2026-12-20T08:49:38",
       "end": "2026-12-20T11:30:00",
       "minutes": 160.37,
-      "confidence": 0.306,
+      "confidence": 0.297,
       "states_minutes": {
         "on": 160.37
       },
@@ -240,7 +251,7 @@
       "start": "2026-12-20T08:51:09",
       "end": "2026-12-20T08:52:02",
       "minutes": 0.88,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 0.88
       },
@@ -250,37 +261,26 @@
       "device": "LivingRoomLights",
       "sumo_class": "LedBulb",
       "start": "2026-12-20T09:00:00",
-      "end": "2026-12-20T10:30:02",
-      "minutes": 90.03,
-      "confidence": 0.092,
+      "end": "2026-12-20T09:38:41",
+      "minutes": 38.68,
+      "confidence": 0.076,
       "states_minutes": {
-        "lit": 90.03
+        "lit": 38.68
       },
-      "mean_total_load_w": 503
+      "mean_total_load_w": 346
     },
     {
-      "device": "HouseWellPump",
-      "sumo_class": "WellPump",
+      "device": "KitchenCoffeeMaker",
+      "sumo_class": "CoffeeMaker",
       "start": "2026-12-20T09:38:41",
-      "end": "2026-12-20T09:42:20",
-      "minutes": 3.65,
-      "confidence": 0.991,
+      "end": "2026-12-20T10:30:02",
+      "minutes": 51.35,
+      "confidence": 0.079,
       "states_minutes": {
-        "motor": 3.65
+        "brewing": 3.65,
+        "keep_warm": 47.7
       },
-      "mean_total_load_w": 1208
-    },
-    {
-      "device": "ChestFreezer",
-      "sumo_class": "Freezer",
-      "start": "2026-12-20T10:05:54",
-      "end": "2026-12-20T10:27:32",
-      "minutes": 21.63,
-      "confidence": 0.467,
-      "states_minutes": {
-        "compressor": 21.63
-      },
-      "mean_total_load_w": 732
+      "mean_total_load_w": 622
     },
     {
       "device": "LaundryWasher",
@@ -288,7 +288,7 @@
       "start": "2026-12-20T10:05:54",
       "end": "2026-12-20T10:59:59",
       "minutes": 54.08,
-      "confidence": 0.25,
+      "confidence": 0.471,
       "states_minutes": {
         "agitating": 31.47,
         "filling": 5.9,
@@ -297,16 +297,28 @@
       "mean_total_load_w": 844
     },
     {
-      "device": "LivingRoomTV",
-      "sumo_class": "TelevisionSet",
-      "start": "2026-12-20T10:24:45",
-      "end": "2026-12-20T10:43:16",
-      "minutes": 18.52,
-      "confidence": 0.333,
+      "device": "LivingRoomLights",
+      "sumo_class": "LedBulb",
+      "start": "2026-12-20T10:05:54",
+      "end": "2026-12-20T10:27:32",
+      "minutes": 21.63,
+      "confidence": 0.076,
       "states_minutes": {
-        "on": 18.52
+        "lit": 21.63
       },
-      "mean_total_load_w": 829
+      "mean_total_load_w": 732
+    },
+    {
+      "device": "ChestFreezer",
+      "sumo_class": "Freezer",
+      "start": "2026-12-20T10:21:38",
+      "end": "2026-12-20T10:43:16",
+      "minutes": 21.63,
+      "confidence": 0.48,
+      "states_minutes": {
+        "compressor": 21.63
+      },
+      "mean_total_load_w": 773
     },
     {
       "device": "HouseWellPump",
@@ -314,7 +326,7 @@
       "start": "2026-12-20T10:28:43",
       "end": "2026-12-20T10:30:02",
       "minutes": 1.32,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 1.32
       },
@@ -326,7 +338,7 @@
       "start": "2026-12-20T11:04:08",
       "end": "2026-12-20T11:16:01",
       "minutes": 11.88,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 11.88
       },
@@ -338,7 +350,7 @@
       "start": "2026-12-20T11:04:08",
       "end": "2026-12-20T12:18:00",
       "minutes": 73.87,
-      "confidence": 0.333,
+      "confidence": 0.275,
       "states_minutes": {
         "on": 73.87
       },
@@ -350,7 +362,7 @@
       "start": "2026-12-20T11:07:21",
       "end": "2026-12-20T11:08:09",
       "minutes": 0.8,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 0.8
       },
@@ -362,7 +374,7 @@
       "start": "2026-12-20T11:08:09",
       "end": "2026-12-20T11:16:01",
       "minutes": 7.87,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 7.87
       },
@@ -374,7 +386,7 @@
       "start": "2026-12-20T11:10:00",
       "end": "2026-12-20T11:50:38",
       "minutes": 40.63,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 40.63
       },
@@ -386,7 +398,7 @@
       "start": "2026-12-20T11:10:00",
       "end": "2026-12-20T13:16:47",
       "minutes": 126.78,
-      "confidence": 0.081,
+      "confidence": 0.079,
       "states_minutes": {
         "brewing": 20.0,
         "keep_warm": 106.78
@@ -399,7 +411,7 @@
       "start": "2026-12-20T11:50:38",
       "end": "2026-12-20T12:15:00",
       "minutes": 24.37,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 24.37
       },
@@ -411,7 +423,7 @@
       "start": "2026-12-20T12:15:00",
       "end": "2026-12-20T12:18:00",
       "minutes": 3.0,
-      "confidence": 0.5,
+      "confidence": 0.552,
       "states_minutes": {
         "toasting": 3.0
       },
@@ -423,7 +435,7 @@
       "start": "2026-12-20T12:20:06",
       "end": "2026-12-20T12:38:39",
       "minutes": 18.55,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 18.55
       },
@@ -435,7 +447,7 @@
       "start": "2026-12-20T12:20:06",
       "end": "2026-12-20T12:38:39",
       "minutes": 18.55,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 18.55
       },
@@ -447,7 +459,7 @@
       "start": "2026-12-20T12:20:51",
       "end": "2026-12-20T12:21:39",
       "minutes": 0.8,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 0.8
       },
@@ -459,7 +471,7 @@
       "start": "2026-12-20T13:03:08",
       "end": "2026-12-20T13:16:47",
       "minutes": 13.65,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 13.65
       },
@@ -471,7 +483,7 @@
       "start": "2026-12-20T13:35:04",
       "end": "2026-12-20T13:36:04",
       "minutes": 1.0,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 1.0
       },
@@ -483,7 +495,7 @@
       "start": "2026-12-20T13:39:35",
       "end": "2026-12-20T14:01:45",
       "minutes": 22.17,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 22.17
       },
@@ -495,7 +507,7 @@
       "start": "2026-12-20T13:39:35",
       "end": "2026-12-20T13:54:10",
       "minutes": 14.58,
-      "confidence": 0.306,
+      "confidence": 0.297,
       "states_minutes": {
         "on": 14.58
       },
@@ -507,7 +519,7 @@
       "start": "2026-12-20T14:01:45",
       "end": "2026-12-20T14:03:25",
       "minutes": 1.67,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 1.67
       },
@@ -519,7 +531,7 @@
       "start": "2026-12-20T14:17:46",
       "end": "2026-12-20T14:25:10",
       "minutes": 7.4,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 7.4
       },
@@ -531,7 +543,7 @@
       "start": "2026-12-20T14:17:46",
       "end": "2026-12-20T14:25:10",
       "minutes": 7.4,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 7.4
       },
@@ -543,7 +555,7 @@
       "start": "2026-12-20T14:43:28",
       "end": "2026-12-20T14:57:55",
       "minutes": 14.45,
-      "confidence": 0.306,
+      "confidence": 0.297,
       "states_minutes": {
         "on": 14.45
       },
@@ -555,7 +567,7 @@
       "start": "2026-12-20T15:21:43",
       "end": "2026-12-20T15:23:52",
       "minutes": 2.15,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 2.15
       },
@@ -565,35 +577,48 @@
       "device": "LivingRoomLights",
       "sumo_class": "LedBulb",
       "start": "2026-12-20T15:23:52",
-      "end": "2026-12-20T16:00:45",
-      "minutes": 36.88,
-      "confidence": 0.092,
+      "end": "2026-12-20T15:35:21",
+      "minutes": 11.48,
+      "confidence": 0.076,
       "states_minutes": {
-        "lit": 36.88
+        "lit": 11.48
       },
-      "mean_total_load_w": 500
+      "mean_total_load_w": 252
     },
     {
-      "device": "OfficePC",
-      "sumo_class": "PersonalComputer",
+      "device": "ChestFreezer",
+      "sumo_class": "Freezer",
       "start": "2026-12-20T15:27:57",
       "end": "2026-12-20T15:35:21",
       "minutes": 7.4,
-      "confidence": 0.306,
+      "confidence": 0.48,
       "states_minutes": {
-        "on": 7.4
+        "compressor": 7.4
       },
       "mean_total_load_w": 335
     },
     {
       "device": "KitchenFridge",
       "sumo_class": "Refrigerator",
+      "start": "2026-12-20T15:27:57",
+      "end": "2026-12-20T16:00:45",
+      "minutes": 32.8,
+      "confidence": 0.951,
+      "states_minutes": {
+        "compressor": 8.4,
+        "defrost": 24.4
+      },
+      "mean_total_load_w": 549
+    },
+    {
+      "device": "ChestFreezer",
+      "sumo_class": "Freezer",
       "start": "2026-12-20T15:36:21",
       "end": "2026-12-20T16:00:45",
       "minutes": 24.4,
-      "confidence": 0.908,
+      "confidence": 0.48,
       "states_minutes": {
-        "defrost": 24.4
+        "compressor": 24.4
       },
       "mean_total_load_w": 632
     },
@@ -603,7 +628,7 @@
       "start": "2026-12-20T16:10:35",
       "end": "2026-12-20T16:31:04",
       "minutes": 20.48,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 20.48
       },
@@ -615,7 +640,7 @@
       "start": "2026-12-20T16:10:35",
       "end": "2026-12-20T16:31:04",
       "minutes": 20.48,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 20.48
       },
@@ -627,7 +652,7 @@
       "start": "2026-12-20T16:45:44",
       "end": "2026-12-20T16:46:36",
       "minutes": 0.87,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 0.87
       },
@@ -637,25 +662,26 @@
       "device": "LivingRoomTV",
       "sumo_class": "TelevisionSet",
       "start": "2026-12-20T16:46:36",
-      "end": "2026-12-20T18:15:00",
-      "minutes": 88.4,
-      "confidence": 0.333,
+      "end": "2026-12-20T17:57:31",
+      "minutes": 70.92,
+      "confidence": 0.275,
       "states_minutes": {
-        "on": 88.4
+        "on": 70.92
       },
-      "mean_total_load_w": 735
+      "mean_total_load_w": 171
     },
     {
-      "device": "HouseWellPump",
-      "sumo_class": "WellPump",
+      "device": "KitchenCoffeeMaker",
+      "sumo_class": "CoffeeMaker",
       "start": "2026-12-20T17:57:31",
-      "end": "2026-12-20T18:00:35",
-      "minutes": 3.07,
-      "confidence": 0.991,
+      "end": "2026-12-20T18:26:25",
+      "minutes": 28.9,
+      "confidence": 0.079,
       "states_minutes": {
-        "motor": 3.07
+        "brewing": 3.07,
+        "keep_warm": 25.83
       },
-      "mean_total_load_w": 1547
+      "mean_total_load_w": 2568
     },
     {
       "device": "KitchenOven",
@@ -671,40 +697,52 @@
       "mean_total_load_w": 2374
     },
     {
-      "device": "KitchenFridge",
-      "sumo_class": "Refrigerator",
+      "device": "ChestFreezer",
+      "sumo_class": "Freezer",
       "start": "2026-12-20T18:06:17",
       "end": "2026-12-20T18:26:25",
       "minutes": 20.13,
-      "confidence": 0.908,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 20.13
       },
       "mean_total_load_w": 2544
     },
     {
+      "device": "LivingRoomTV",
+      "sumo_class": "TelevisionSet",
+      "start": "2026-12-20T18:06:17",
+      "end": "2026-12-20T18:15:00",
+      "minutes": 8.72,
+      "confidence": 0.275,
+      "states_minutes": {
+        "on": 8.72
+      },
+      "mean_total_load_w": 3423
+    },
+    {
       "device": "LivingRoomLights",
       "sumo_class": "LedBulb",
-      "start": "2026-12-20T18:06:17",
+      "start": "2026-12-20T18:25:12",
       "end": "2026-12-20T18:49:10",
-      "minutes": 42.88,
-      "confidence": 0.092,
+      "minutes": 23.97,
+      "confidence": 0.076,
       "states_minutes": {
-        "lit": 42.88
+        "lit": 23.97
       },
-      "mean_total_load_w": 2230
+      "mean_total_load_w": 2023
     },
     {
       "device": "ChestFreezer",
       "sumo_class": "Freezer",
-      "start": "2026-12-20T18:29:57",
+      "start": "2026-12-20T18:29:20",
       "end": "2026-12-20T18:36:43",
-      "minutes": 6.77,
-      "confidence": 0.467,
+      "minutes": 7.38,
+      "confidence": 0.48,
       "states_minutes": {
-        "compressor": 6.77
+        "compressor": 7.38
       },
-      "mean_total_load_w": 1923
+      "mean_total_load_w": 2036
     },
     {
       "device": "KitchenMicrowave",
@@ -712,7 +750,7 @@
       "start": "2026-12-20T18:40:00",
       "end": "2026-12-20T18:42:00",
       "minutes": 2.0,
-      "confidence": 0.429,
+      "confidence": 0.419,
       "states_minutes": {
         "cooking": 2.0
       },
@@ -724,7 +762,7 @@
       "start": "2026-12-20T18:46:32",
       "end": "2026-12-20T18:49:55",
       "minutes": 3.38,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 3.38
       },
@@ -736,7 +774,7 @@
       "start": "2026-12-20T18:49:10",
       "end": "2026-12-20T21:29:12",
       "minutes": 160.03,
-      "confidence": 0.306,
+      "confidence": 0.297,
       "states_minutes": {
         "on": 160.03
       },
@@ -748,7 +786,7 @@
       "start": "2026-12-20T18:49:55",
       "end": "2026-12-20T19:23:16",
       "minutes": 33.35,
-      "confidence": 0.092,
+      "confidence": 0.076,
       "states_minutes": {
         "lit": 33.35
       },
@@ -760,7 +798,7 @@
       "start": "2026-12-20T19:23:16",
       "end": "2026-12-20T20:56:15",
       "minutes": 92.98,
-      "confidence": 0.081,
+      "confidence": 0.079,
       "states_minutes": {
         "brewing": 3.35,
         "keep_warm": 89.63
@@ -773,7 +811,7 @@
       "start": "2026-12-20T20:49:22",
       "end": "2026-12-20T21:15:00",
       "minutes": 25.63,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 25.63
       },
@@ -785,7 +823,7 @@
       "start": "2026-12-20T20:49:22",
       "end": "2026-12-20T20:52:55",
       "minutes": 3.55,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 3.55
       },
@@ -797,7 +835,7 @@
       "start": "2026-12-20T20:56:15",
       "end": "2026-12-20T21:15:00",
       "minutes": 18.75,
-      "confidence": 0.727,
+      "confidence": 0.696,
       "states_minutes": {
         "drying": 18.75
       },
@@ -809,7 +847,7 @@
       "start": "2026-12-20T21:23:48",
       "end": "2026-12-20T22:00:00",
       "minutes": 36.2,
-      "confidence": 0.714,
+      "confidence": 0.75,
       "states_minutes": {
         "wash_pump": 17.45,
         "heating": 18.75
@@ -820,13 +858,13 @@
       "device": "LivingRoomLights",
       "sumo_class": "LedBulb",
       "start": "2026-12-20T21:23:48",
-      "end": "2026-12-20T21:58:02",
-      "minutes": 34.23,
-      "confidence": 0.092,
+      "end": "2026-12-20T21:53:15",
+      "minutes": 29.45,
+      "confidence": 0.076,
       "states_minutes": {
-        "lit": 34.23
+        "lit": 29.45
       },
-      "mean_total_load_w": 1282
+      "mean_total_load_w": 1145
     },
     {
       "device": "ChestFreezer",
@@ -834,7 +872,7 @@
       "start": "2026-12-20T21:36:33",
       "end": "2026-12-20T22:00:00",
       "minutes": 23.45,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 23.45
       },
@@ -844,35 +882,23 @@
       "device": "OfficePC",
       "sumo_class": "PersonalComputer",
       "start": "2026-12-20T21:36:33",
-      "end": "2026-12-20T21:53:15",
-      "minutes": 16.7,
-      "confidence": 0.306,
+      "end": "2026-12-20T21:58:02",
+      "minutes": 21.48,
+      "confidence": 0.297,
       "states_minutes": {
-        "on": 16.7
+        "on": 21.48
       },
-      "mean_total_load_w": 1743
+      "mean_total_load_w": 1829
     },
     {
-      "device": "LivingRoomTV",
-      "sumo_class": "TelevisionSet",
-      "start": "2026-12-20T21:53:15",
-      "end": "2026-12-20T22:02:06",
-      "minutes": 8.85,
-      "confidence": 0.333,
-      "states_minutes": {
-        "on": 8.85
-      },
-      "mean_total_load_w": 1967
-    },
-    {
-      "device": "LaundryWasher",
-      "sumo_class": "ClothesWashingMachine",
+      "device": "HouseWellPump",
+      "sumo_class": "WellPump",
       "start": "2026-12-20T21:58:02",
       "end": "2026-12-20T22:02:06",
       "minutes": 4.07,
-      "confidence": 0.25,
+      "confidence": 0.993,
       "states_minutes": {
-        "spinning": 4.07
+        "motor": 4.07
       },
       "mean_total_load_w": 1779
     },
@@ -882,7 +908,7 @@
       "start": "2026-12-20T22:35:32",
       "end": "2026-12-20T22:54:30",
       "minutes": 18.97,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 18.97
       },
@@ -894,7 +920,7 @@
       "start": "2026-12-20T22:35:32",
       "end": "2026-12-20T22:54:30",
       "minutes": 18.97,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 18.97
       },
@@ -906,7 +932,7 @@
       "start": "2026-12-20T23:21:06",
       "end": "2026-12-20T23:24:03",
       "minutes": 2.95,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 2.95
       },
@@ -918,7 +944,7 @@
       "start": "2026-12-20T23:24:03",
       "end": "2026-12-20T23:44:48",
       "minutes": 20.75,
-      "confidence": 0.467,
+      "confidence": 0.48,
       "states_minutes": {
         "compressor": 20.75
       },
@@ -930,7 +956,7 @@
       "start": "2026-12-20T23:34:17",
       "end": "2026-12-20T23:44:48",
       "minutes": 10.52,
-      "confidence": 0.908,
+      "confidence": 0.951,
       "states_minutes": {
         "compressor": 10.52
       },
@@ -942,13 +968,13 @@
       "start": "2026-12-20T23:56:57",
       "end": "2026-12-21T00:00:00",
       "minutes": 3.05,
-      "confidence": 0.991,
+      "confidence": 0.993,
       "states_minutes": {
         "motor": 3.05
       },
       "mean_total_load_w": 849
     }
   ],
-  "segments": 138,
-  "rms_residual_w": 32.6
+  "segments": 137,
+  "rms_residual_w": 33.6
 }

@@ -63,8 +63,9 @@ def collect(inv: Inventory, days: int, seed: int, workdir: Path,
         scen = random_scenario(inv, rng)
         t, w, split, truth = simulate.simulate(inv, scen, seed=seed + i)
         sd = workdir / f"calib_{seed}_{i}.csv"
-        simulate.encode_sd_csv(t, w, split, sd)
-        ser = mate3.read_sd_csv([sd])
+        dc = mate3.DCShunt.from_dict(inv.dc_shunt) if inv.dc_shunt else None
+        simulate.encode_sd_csv(t, w, split, sd, fndc=dc is not None)
+        ser = mate3.read_sd_csv([sd], dc=mate3.DCShunt("A") if dc else None)
         sd.unlink()
         res = disaggregate.recognize(segment.segment(ser), inv, ser.resolution_w, settings)
         for a in res.activities:

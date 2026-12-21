@@ -199,8 +199,8 @@
 ;; Breadmaker: sources DL
 (typicalLoadProfile Breadmaker MultiStageCycleLoadProfile)
 (typicalRunningPowerRange Breadmaker 450 800)
-(typicalStagePowerRange Breadmaker "baking" 450 800)
 (typicalStagePowerRange Breadmaker "kneading" 100 450)
+(typicalStagePowerRange Breadmaker "baking" 450 800)
 
 ;; TelevisionSet: sources PC, EN, BL, SV, TR
 (typicalLoadProfile TelevisionSet ModulatedElectronicLoadProfile)

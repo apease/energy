@@ -32,7 +32,7 @@ def _analyze(series: mate3.PowerSeries, inv: profiles.Inventory, args) -> disagg
 
 def _summary(result: disaggregate.Result, series: mate3.PowerSeries) -> str:
     lines = [f"{len(series)} samples, {len(result.segments)} plateaus, "
-             f"resolution {series.resolution_w:.0f} W per amp step, "
+             f"resolution {series.resolution_w:.0f} W per step, "
              f"unlisted baseline {result.baseline[0]:.0f}-{result.baseline[1]:.0f} W"]
     lines += series.notes
     for a in result.activities:
@@ -55,6 +55,9 @@ def main(argv=None) -> int:
         p.add_argument("--threshold", type=float, default=None, help="switching step, W")
         p.add_argument("--beam", type=int, default=48)
         p.add_argument("--calibration", type=Path, help="calibration JSON from 'loadid calibrate'")
+        p.add_argument("--dc-shunt", help="FLEXnet DC shunt on the inverter cable: A, B or C, "
+                       "or battery:A if it measures the whole battery (overrides the inventory)")
+        p.add_argument("--ac-only", action="store_true", help="ignore FLEXnet DC data")
         p.add_argument("-q", "--quiet", action="store_true")
 
     a = sub.add_parser("analyze", help="analyse MATE3 data")
@@ -67,6 +70,8 @@ def main(argv=None) -> int:
     s.add_argument("--inverter", choices=["fxr", "radian"], default="fxr")
     s.add_argument("--seed", type=int, default=1)
     s.add_argument("--sd-out", type=Path, help="keep the synthetic SD-card CSV here")
+    s.add_argument("--fndc", action="store_true",
+                   help="also simulate a FLEXnet DC with shunt A on the inverter cable")
     common(s)
 
     c = sub.add_parser("calibrate", help="calibrate confidences for an inventory")
@@ -103,8 +108,15 @@ def main(argv=None) -> int:
         print(json.dumps(cal, indent=1))
         return 0
 
+    dc = None
+    if args.cmd in ("analyze", "simulate") and not args.ac_only:
+        if args.dc_shunt:
+            dc = mate3.DCShunt.parse(args.dc_shunt)
+        elif inv.dc_shunt:
+            dc = mate3.DCShunt.from_dict(inv.dc_shunt)
+
     if args.cmd == "analyze":
-        series = mate3.read_any(args.inputs, args.format)
+        series = mate3.read_any(args.inputs, args.format, dc)
         result = _analyze(series, inv, args)
         sumo_out.write(result, inv, args.kif, args.json, args.min_confidence)
         if not args.quiet:
@@ -114,8 +126,10 @@ def main(argv=None) -> int:
     scen = simulate.load_scenario(args.scenario)
     t, w, split, truth = simulate.simulate(inv, scen, seed=args.seed)
     sd = args.sd_out or Path(tempfile.gettempdir()) / f"loadid_sim_{args.seed}.csv"
-    simulate.encode_sd_csv(t, w, split, sd, inverter=args.inverter)
-    series = mate3.read_sd_csv([sd])
+    simulate.encode_sd_csv(t, w, split, sd, inverter=args.inverter, fndc=args.fndc)
+    if args.fndc and dc is None:
+        dc = mate3.DCShunt("A")
+    series = mate3.read_sd_csv([sd], dc=dc if args.fndc else None)
     result = _analyze(series, inv, args)
     sumo_out.write(result, inv, args.kif, args.json, args.min_confidence)
     scores = simulate.evaluate(result.activities, truth, [d.id for d in inv.devices])

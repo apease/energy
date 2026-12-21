@@ -419,7 +419,8 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
   - `(averageLoadPower ?SYSTEM ?INTERVAL ?WATTS)`;
   - `(electricalLoadOf ?DEVICE ?SYSTEM)`;
   - the interval's `BeginFn` and `EndFn` as SUMO dates.
-- **Accuracy is limited by whole-amp currents** (about 120 W per step). On a simulated 18-hour day with the example inventory, large or distinctive appliances were found accurately: oven, kettle, hair dryer, vacuum, toaster, well pump and dishwasher. Loads under about 150 W, and pairs of devices of similar power, were not. Per-inventory calibration (`loadid calibrate`) gives those guesses correspondingly low confidence.
+- **FLEXnet DC input.** With `--dc-shunt A` (or `battery:A` for a whole-battery shunt), the load is taken from the FN-DC's shunt current (§3.5, 0.1 A, about 5 W at 48 V) times battery voltage. It is converted to AC load with an efficiency and offset fitted against the whole-amp AC measure over the samples where the inverter is only inverting. During pass-through from grid or generator the AC value is kept. On three simulated days this raised mean F1 from 0.62 to 0.77.
+- **Accuracy with AC currents alone is limited by whole-amp currents** (about 120 W per step). On a simulated 18-hour day with the example inventory, large or distinctive appliances were found accurately: oven, kettle, hair dryer, vacuum, toaster, well pump and dishwasher. Loads under about 150 W, and pairs of devices of similar power, were not. Per-inventory calibration (`loadid calibrate`) gives those guesses correspondingly low confidence.
 
 | KIF test (Vampire, 30 s) | Result |
 |---|---|
@@ -435,6 +436,5 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 - Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
 - `FXconfig_AC_Input_Type` on older FX units (0 = Grid, 1 = Gen, 2 = Grid Zero) is an input *type*, not one of the seven modes, so it isn't mapped yet.
 - Contradiction audit of `EnergySystems.kif` sections 8–10 and `ApplianceLoadProfiles.kif` with `sumo audit`.
-- Use a FLEXnet DC shunt on the inverter cable (0.1 A at battery voltage, about 5 W) as a finer second measure of load in `loadid`.
 - Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
 - `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.
