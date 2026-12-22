@@ -13,8 +13,8 @@ INV_MODE,10,Pass-through,PassThroughMode
 INV_MODE,11,Slave Inverter On (Radian),
 INV_MODE,12,Slave Inverter Off (Radian),
 INV_MODE,14,Offset (Radian),
-INV_MODE,90,Inverter Error,PowerSystemFaultAttribute
-INV_MODE,91,AGS Error,
+INV_MODE,90,Inverter Error,InternalInverterFault
+INV_MODE,91,AGS Error,GeneratorStartFault
 INV_MODE,92,Comm Error,CommunicationErrorWarning
 AC_MODE,0,No AC,ACInputDropped
 AC_MODE,1,AC Drop,ACInputDropped
@@ -92,7 +92,7 @@ CC_AUX_MODE,8,Night Light,
 CC_AUX_MODE,9,PWM Diversion,
 CC_AUX_MODE,10,Low Battery,
 CC_AUX_MODE,64,+64: AUX output active,
-CC_FAULT,8,Fault Input Active (FLEXmax 100 / Extreme),
+CC_FAULT,8,Fault Input Active (FLEXmax 100 / Extreme),FaultInputActiveFault
 CC_FAULT,16,Over Temperature (FLEXmax 100 / Extreme),OverTemperatureFault
 CC_FAULT,32,Shorted battery sensor,ShortedBatteryTemperatureSensorFault
 CC_FAULT,64,Too hot,OverTemperatureFault

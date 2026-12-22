@@ -43,3 +43,14 @@ WordNet 3.0 has no synsets for uninterruptible power supply, mini grid, backup p
 - **air conditioner** (02686379) stays `&%AirConditioner=`; `CentralAirConditioner` and `WindowAirConditioner` are narrower.
 - **electric heater** and **space heater** stay `&%RoomHeater+`; **blower** (a device producing a current of air) stays `&%Aerator+`, broader than `FurnaceBlower`.
 - WordNet has no synsets for dehumidifier, well pump, pool pump, EV charger, or load profiles.
+
+## Fault-cause terms (section 12, added later)
+
+Checked by word and gloss for `InternalInverterFault`, `GeneratorStartFault`, `FaultInputActiveFault`, and the relations `faultCausedBy`, `typicalFaultCause`, `acOutputConductor`, `communicationCable`, `temperatureSensorCable`, `faultInputDevice` and `generatorStartCommanded`. No mapping changes are proposed:
+
+- **fault** (07422244, "(electronics) equipment failure attributable to some defect in a circuit (loose connection or insulation failure or short circuit etc.)") is `&%NormativeAttribute+`. None of the new faults is this broad, and `PowerSystemFaultAttribute` covers only power-system devices, so the synset is not subsumed by any of them.
+- **engine failure** (07421669, "engine does not run") is `&%NormativeAttribute+`. `GeneratorStartFault` is narrower: it is about a generator that does not start when its automatic start calls for it. A broader synset cannot map to a narrower term with `+`.
+- **power outage / power failure** (07422036) and **blackout** (07422506) are about the supply of power failing, which the new terms do not cover.
+- WordNet has no synsets for an arc-fault detector, rapid shutdown, a fault input, AGS, or backfeed.
+
+Outside this file's scope, for the SUMO repository: **short circuit** (noun 04204755) is mapped `&%ElectricalCircuit+`, and **short-circuit / short** (verb 01618884, "create a short circuit in") is mapped `&%Damaging+`. `ShortCircuit` in `ElectricalEngineering.kif` would fit both, as `&%ShortCircuit=` for the noun and `&%ShortCircuit+` for the verb.

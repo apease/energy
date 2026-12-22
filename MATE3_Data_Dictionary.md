@@ -294,9 +294,10 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Battery management | `BatteryManagementSystem` (`Centralized…`, `Distributed…`, `Modular…`), `ProtectionCircuitModule`, `SmartBatteryPack`, `BatteryCell`; relations `managedBattery`, `stateOfHealth` (0–100), `maximumCellVoltage`, `minimumCellVoltage`, `chargingTemperatureRange`, `chargeCurrentLimit`, `dischargeCurrentLimit`; `BatteryProtectionAttribute` (charge-inhibiting and/or discharge-inhibiting): `CellOverVoltageProtection`, `CellUnderVoltageProtection`, `ChargeOverCurrentProtection`, `DischargeOverCurrentProtection`, `OverTemperatureProtection`, `UnderTemperatureProtection`, `GroundFaultProtection`; processes `CellBalancing` (`PassiveCellBalancing`, `ActiveCellBalancing`) |
 | Inverter modes | `InverterModeAttribute`: `InvertingMode`, `InverterSearchMode`, `InverterSupportMode`, `GridSellMode`, `PassThroughMode` (plus SUMO's `DeviceOff`); `ACInputInUse`, `ACInputDropped` |
 | Inverter input modes | `InverterInputModeAttribute`: `GeneratorInputMode`, `SupportInputMode`, `GridTiedInputMode`, `UPSInputMode`, `BackupInputMode`, `MiniGridInputMode`, `GridZeroInputMode`; relation `inverterInputMode` (single-valued: the mode of the input in use) |
-| Faults (10) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault` |
+| Faults (13) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault`; from section 12, `InternalInverterFault` (mode 90), `GeneratorStartFault` (mode 91, AGS Error) and `FaultInputActiveFault` (FLEXmax 100 and Extreme fault bit 8) |
 | Warnings (8) | `PowerSystemWarningAttribute`: AC input frequency high/low, AC input voltage high/low, input current limit exceeded, temperature sensor failure, communication error, fan failure |
 | OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackMX60`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
+| Fault causes (section 12) | `faultCausedBy` (a device, its fault or warning, and the process that caused it), `typicalFaultCause` (a process class that can cause a fault or warning); where causes act: `acOutputConductor`, `communicationCable`, `temperatureSensorCable`, `faultInputDevice`, `generatorStartCommanded` |
 | Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
 
 Rules include:
@@ -329,6 +330,28 @@ Rules include:
 - within one charge cycle, the average charging power is highest in bulk, lower in absorb and lowest in float (`averageStageChargingPower`), and a charger's absorb target voltage is above its float target;
 - equalization is only for an `EqualizableBattery`: flooded lead-acid is one, lithium-ion (including LiFePO4) never is, and sealed VRLA is not unless its maker approves. Equalizing a LiFePO4 bank is therefore flagged as inconsistent;
 - battery management (section 9 of the file, after Wikipedia's [Battery management system](https://en.wikipedia.org/wiki/Battery_management_system)): a cell reading above `maximumCellVoltage`, below `minimumCellVoltage`, a battery temperature outside `chargingTemperatureRange`, or a current above the `chargeCurrentLimit` or `dischargeCurrentLimit` puts the BMS in the matching protection state; a charge-inhibiting state means no `Charging` of the managed battery, a discharge-inhibiting one no `Discharging` (over-temperature and ground fault stop both; under-voltage still allows charging, which is how the battery recovers). Cell balancing is the lithium counterpart of equalization. When a LiFePO4 bank's BMS reports through the MATE3 or a CAN link, its cell voltages, temperatures, CCL/DCL and SOH can be stated with these terms;
+- causes of faults and warnings (section 12 of the file), in three layers. The monitor's simulator uses the same causes (`data/fault_catalog.json`).
+  - `faultCausedBy` means the device is in the state and the cause began no later than the state. A process that `causes` a cause is a cause too.
+  - Mechanism rules, which hold without exception:
+    - a `ShortCircuit` through an inverter's `acOutputConductor` meets the `ShortedOutputFault` criterion;
+    - a short through a charger's `temperatureSensorCable` gives `ShortedBatteryTemperatureSensorFault`;
+    - a damaged `communicationCable` gives `CommunicationErrorWarning` (and a stacking error for a stacked inverter);
+    - an `EngineGenerator` that is damaged, or has no `Fuel` in any of its parts, does not run, and an AGS that calls for it meets the `GeneratorStartFault` criterion;
+    - a running source connected to an inverter's output wiring `acOutputSuppliedBy` it, which meets the `ACBackfeedFault` criterion;
+    - a damaged inverter is in `InternalInverterFault`;
+    - a battery on `Fire` puts its BMS in `OverTemperatureProtection`;
+    - a device on the fault input of a charge controller puts the controller in `FaultInputActiveFault` and the silent stage.
+  - Event rules, in SUMO's `modalAttribute … Possibility` style:
+    - `Chewing` by a `Rodent` can short or damage a `Wire` or `Cable`;
+    - `Flooding` can short an `ElectricalOutlet`, and `Impacting` (a nail) can short a `PowerCable`;
+    - a `LightningStrike` can cause a `VoltageSpike`;
+    - a `Windstorm` can fell a `Tree` onto a cable;
+    - `Fire`, `ForestFire`, a `Nest` in a vent and a `DustStorm` can heat or damage devices;
+    - `Snow` can stop an array generating;
+    - `Hailing` can damage a `SolarPanel`, and a damaged panel can arc;
+    - `Cooling` can raise an array's voltage above its controller's limit;
+    - `Condensing` can lead to `Corrosion` of a cable.
+  - 35 `typicalFaultCause` facts cover every simulator cause that has a SUMO process class. Overloads, governor failures and failing voltage regulators are device states rather than processes, so the criteria of section 5a cover them;
 - chemistry facts per cell at 25 °C (section 8 of the file):
 
 | Chemistry | Absorb V/cell | Float V/cell | Equalize V/cell | Other |
@@ -348,6 +371,8 @@ Rules include:
 
 - **Syntax and semantics:** `sumo validate`, with the file loaded on top of the 52 CI constituents of full SUMO, reports **0 errors and 0 warnings** in `EnergySystems.kif`. The counts elsewhere were unchanged at 481 errors and 2,108 warnings.
 - **Terms and links:** every symbol used is defined, and all 108 `&%` links resolve. (Rechecked after the battery-chemistry and battery-management sections were added: still 0 errors and 0 warnings; 131 `&%` links.)
+- **Section 12 (2026-12-22):** with `ElectricalEngineering.kif` loaded too (it defines `ShortCircuit`, `VoltageSpike`, `ElectricArc`, `HeatSink` and `PowerInverter`), `sumo validate` reports no errors or warnings in the file. The same check found 6 errors in section 11, all from `\"` escapes in two documentation strings that SUO-KIF does not allow; they now use single quotes. All 45 `&%` links in section 12 resolve.
+- **Prover tests need FOF.** With the KB in `~/.sigmakee/KBs`, every TFF query proves, because the KB is inconsistent under TFF arithmetic (an axiom at `Economy.kif:6041` about `OrganicObjectFn`, together with `DayFn` bounds). The section 12 tests therefore use `--lang fof`.
 - **Prover tests** (Vampire subprocess, 30 s):
 
 | Test | Result |
@@ -403,6 +428,24 @@ Rules include:
 | 70 °C, fan-on 60 °C, fan off ⊢ `FanFailureWarning` | Proved |
 | Same at 50 °C (negative control) | Not proved (timeout), as it should be |
 | Sensor reading 300 °C, valid −40 to 150 °C ⊢ `TemperatureSensorFailureWarning` | Proved |
+| *Section 12, fault causes (2026-12-22, Vampire 30 s, FOF, with `ElectricalEngineering.kif`):* | |
+| Short circuit through an inverter's output conductor ⊢ `ShortedOutputFault` criterion | Proved |
+| Same short through another wire (negative control) | Not proved (timeout), as it should be |
+| Rat's `Chewing` that `causes` that short, inverter in the fault ⊢ the chewing is a `faultCausedBy` cause | Proved |
+| Same chewing without `causes` (negative control) | Not proved (timeout), as it should be |
+| `faultCausedBy` a short ⊢ not `InvertingMode` | Proved |
+| Short through a charger's temperature sensor cable ⊢ `ShortedBatteryTemperatureSensorFault` | Proved |
+| Damaged communication cable ⊢ `CommunicationErrorWarning`; for a stacked inverter, the `StackingFault` criterion | Proved |
+| Undamaged cable (negative control) | Not proved (timeout), as it should be |
+| AGS calls for a damaged generator ⊢ `GeneratorStartFault` criterion; a damaged generator ⊢ not `DeviceOn` | Proved |
+| AGS calls for a running generator (negative control) | Not proved (timeout), as it should be |
+| Running generator wired into the output, inverter not using AC input ⊢ `acOutputSuppliedBy`, then the `ACBackfeedFault` criterion | Proved |
+| Rapid-shutdown device on the fault input is on ⊢ `FaultInputActiveFault` ⊢ `SilentChargeStage`; the fault on a non-controller is inconsistent | Proved |
+| Damaged inverter ⊢ `InternalInverterFault` and not `InvertingMode` | Proved (the second needed the composed rule; the two-step chain timed out) |
+| Battery on `Fire` ⊢ its BMS in `OverTemperatureProtection` | Proved |
+| `Heating` of an over-temperature inverter, and a `ForestFire` that `causes` the heating ⊢ both are causes | Proved |
+| `typicalFaultCause Chewing BulkChargeStage` (not a fault or warning) | Inconsistent, so it is flagged |
+| The modal event rules (possibilities) | Not tested: the FOF and TFF translations drop `modalAttribute` |
 | 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
 
 Two sigma-rs behaviours shaped how the rules are written:

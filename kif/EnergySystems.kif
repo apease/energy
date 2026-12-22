@@ -3165,7 +3165,7 @@ describes the wiring, not a flow at a given time.")
 (domain shuntChannelMeasures 3 ElectricDevice)
 (documentation shuntChannelMeasures EnglishWrittenLanguage "(&%shuntChannelMeasures
 ?MONITOR ?CHANNEL ?DEVICE) means that the &%CurrentShunt on channel ?CHANNEL
-(\"A\", \"B\" or \"C\" on an &%OutBackFLEXnetDC) of the &%BatteryMonitor
+('A', 'B' or 'C' on an &%OutBackFLEXnetDC) of the &%BatteryMonitor
 ?MONITOR carries the DC current between the battery and ?DEVICE: an
 &%InverterCharger, a &%SolarChargeController, the &%Battery itself, or a DC
 load.")
@@ -3200,7 +3200,7 @@ load.")
 (documentation statePowerRange EnglishWrittenLanguage "(&%statePowerRange ?DEVICE
 ?STATE ?LOW ?HIGH) means that the particular &%Device ?DEVICE draws between
 ?LOW and ?HIGH &%Watts while in its operating state named ?STATE (such as
-\"compressor\" for a &%Refrigerator), as measured on that device.  It refines,
+'compressor' for a &%Refrigerator), as measured on that device.  It refines,
 for one device, the &%typicalStagePowerRange of its class's
 &%ElectricLoadProfile.")
 (termFormat EnglishWrittenLanguage statePowerRange "state power range")
@@ -3209,3 +3209,734 @@ for one device, the &%typicalStagePowerRange of its class's
 (=>
   (statePowerRange ?DEVICE ?STATE ?LOW ?HIGH)
   (lessThanOrEqualTo ?LOW ?HIGH))
+
+;; ===========================================================================
+;; 12. Causes of faults and warnings
+;;
+;; What happens in the world to put a power system's devices into the faults
+;; and warnings of section 5: hail, rodents, lightning, fires, floods, snow,
+;; cold mornings, mistakes during installation and repair.  The simulator in
+;; monitor/ uses the same causes (data/fault_catalog.json).
+;;
+;; Three layers:
+;; - &%faultCausedBy relates a particular device, the fault or warning it is
+;;   in, and a particular process that caused it.  &%typicalFaultCause
+;;   relates a class of processes to a fault or warning that processes of that
+;;   class can cause.
+;; - Mechanism rules state, without exception, how a physical condition near a
+;;   device puts it into a fault: a short circuit through the wiring that an
+;;   inverter's output feeds, a damaged communication cable, a generator that
+;;   cannot run when its automatic start calls for it, a second source wired
+;;   into an inverter's output.  They build on the criteria of section 5a.
+;; - Event rules state what real-world events can bring those conditions
+;;   about, in the style SUMO uses for possibilities (&%modalAttribute
+;;   ... &%Possibility): a rodent chewing a wire can cause a short circuit, a
+;;   lightning strike can cause a voltage spike, hail can damage a solar
+;;   panel.
+;;
+;; Three faults that OutBack devices report had no attribute of their own
+;; until this section: InternalInverterFault (inverter mode 90, Inverter
+;; Error), GeneratorStartFault (mode 91, AGS Error) and
+;; FaultInputActiveFault (charge controller fault bit 8 on the FLEXmax 100
+;; and Extreme).
+;; ===========================================================================
+
+;; ---------------------------------------------------------------------------
+;; 12a. Cause relations
+;; ---------------------------------------------------------------------------
+
+(instance faultCausedBy TernaryPredicate)
+(domain faultCausedBy 1 Device)
+(domain faultCausedBy 2 DeviceStateAttribute)
+(domain faultCausedBy 3 Process)
+(documentation faultCausedBy EnglishWrittenLanguage "(&%faultCausedBy ?DEVICE
+?STATE ?PROCESS) means that the &%Device ?DEVICE is in the
+&%PowerSystemFaultAttribute or &%PowerSystemWarningAttribute ?STATE because
+of the &%Process ?PROCESS.  The process began no later than the state did.
+If another process &%causes ?PROCESS, that process is a cause of the state
+too, so a &%ShortCircuit and the &%Chewing by a &%Rat that caused the short
+are both causes of an inverter's &%ShortedOutputFault.  A person who reads
+the fault from a system controller learns only the state; this relation
+records the explanation, which is what tells them what to repair.")
+(termFormat EnglishWrittenLanguage faultCausedBy "fault caused by")
+(format EnglishWrittenLanguage faultCausedBy "%1 is %n in %2 because of %3")
+
+;; The device is in the state (untimed, as in a snapshot).
+(=>
+  (faultCausedBy ?D ?F ?P)
+  (deviceState ?D ?F))
+
+;; The cause began no later than the state.
+(=>
+  (faultCausedBy ?D ?F ?P)
+  (exists (?T)
+    (and
+      (holdsDuring ?T
+        (deviceState ?D ?F))
+      (beforeOrEqual
+        (BeginFn
+          (WhenFn ?P))
+        (BeginFn ?T)))))
+
+;; Only faults and warnings have causes in this sense.
+(=>
+  (faultCausedBy ?D ?F ?P)
+  (or
+    (instance ?F PowerSystemFaultAttribute)
+    (instance ?F PowerSystemWarningAttribute)))
+
+;; A cause of a cause is a cause.
+(=>
+  (and
+    (faultCausedBy ?D ?F ?P2)
+    (causes ?P1 ?P2))
+  (faultCausedBy ?D ?F ?P1))
+
+(instance typicalFaultCause BinaryPredicate)
+(domainSubclass typicalFaultCause 1 Process)
+(domain typicalFaultCause 2 DeviceStateAttribute)
+(documentation typicalFaultCause EnglishWrittenLanguage "(&%typicalFaultCause
+?CLASS ?STATE) means that a &%Process of the class ?CLASS can put a &%Device
+of a power system into the &%PowerSystemFaultAttribute or
+&%PowerSystemWarningAttribute ?STATE, and is one of the usual explanations a
+person should consider when a device reports ?STATE.  For example,
+&%Chewing (by a &%Rodent, through the insulation of a &%Wire) is a typical
+cause of &%ShortedOutputFault, and &%Hailing (which cracks a &%SolarPanel so
+that an &%ElectricArc forms) of &%FaultInputActiveFault.  It is about
+classes; &%faultCausedBy is about particular devices and processes.")
+(termFormat EnglishWrittenLanguage typicalFaultCause "typical fault cause")
+(format EnglishWrittenLanguage typicalFaultCause "%1 is %n a typical cause of %2")
+
+(=>
+  (typicalFaultCause ?CLASS ?F)
+  (modalAttribute
+    (exists (?P ?D)
+      (and
+        (instance ?P ?CLASS)
+        (faultCausedBy ?D ?F ?P))) Possibility))
+
+(=>
+  (typicalFaultCause ?CLASS ?F)
+  (or
+    (instance ?F PowerSystemFaultAttribute)
+    (instance ?F PowerSystemWarningAttribute)))
+
+;; ---------------------------------------------------------------------------
+;; 12b. Where a cause acts: wiring and connections of a site
+;; ---------------------------------------------------------------------------
+
+(instance acOutputConductor BinaryPredicate)
+(domain acOutputConductor 1 PowerInverter)
+(domain acOutputConductor 2 Artifact)
+(documentation acOutputConductor EnglishWrittenLanguage "(&%acOutputConductor
+?INVERTER ?CONDUCTOR) means that the &%Wire or &%Cable ?CONDUCTOR is part of
+the circuits that the AC output of the &%PowerInverter ?INVERTER feeds: the
+branch circuits that run to the outlets, lights and appliances of a
+building, through its &%DistributionBoard.")
+(termFormat EnglishWrittenLanguage acOutputConductor "AC output conductor")
+(format EnglishWrittenLanguage acOutputConductor "%2 is %n an AC output conductor of %1")
+
+(=>
+  (acOutputConductor ?I ?C)
+  (or
+    (instance ?C Wire)
+    (instance ?C Cable)))
+
+(instance communicationCable BinaryPredicate)
+(domain communicationCable 1 Device)
+(domain communicationCable 2 Cable)
+(documentation communicationCable EnglishWrittenLanguage "(&%communicationCable
+?DEVICE ?CABLE) means that the &%Cable ?CABLE carries the data between the
+&%Device ?DEVICE and its &%PowerSystemController, or between ?DEVICE and the
+other devices it is stacked with (&%stackedWith), for example the network
+cable from an inverter to an OutBack HUB.")
+(termFormat EnglishWrittenLanguage communicationCable "communication cable")
+(format EnglishWrittenLanguage communicationCable "%2 is %n a communication cable of %1")
+
+(instance temperatureSensorCable BinaryPredicate)
+(domain temperatureSensorCable 1 Charger)
+(domain temperatureSensorCable 2 Cable)
+(documentation temperatureSensorCable EnglishWrittenLanguage
+"(&%temperatureSensorCable ?CHARGER ?CABLE) means that the &%Cable ?CABLE
+connects the &%Charger ?CHARGER to the remote temperature sensor (a
+&%Thermistor) that it attaches to its &%Battery, so that it can lower its
+charge voltages when the battery is warm and raise them when it is cold.")
+(termFormat EnglishWrittenLanguage temperatureSensorCable "temperature sensor cable")
+(format EnglishWrittenLanguage temperatureSensorCable "%2 is %n the battery temperature sensor cable of %1")
+
+(instance faultInputDevice BinaryPredicate)
+(domain faultInputDevice 1 SolarChargeController)
+(domain faultInputDevice 2 Device)
+(documentation faultInputDevice EnglishWrittenLanguage "(&%faultInputDevice
+?CONTROLLER ?DEVICE) means that the &%Device ?DEVICE is wired to the fault
+input of the &%SolarChargeController ?CONTROLLER, so that when ?DEVICE is on
+(&%DeviceOn) the controller stops.  People wire a &%SafetyDevice there: a
+rapid-shutdown switch that firefighters press before they work on a burning
+building, or a detector that trips when an &%ElectricArc forms in the
+&%PhotovoltaicArray.")
+(termFormat EnglishWrittenLanguage faultInputDevice "fault input device")
+(format EnglishWrittenLanguage faultInputDevice "%2 is %n wired to the fault input of %1")
+
+(instance generatorStartCommanded BinaryPredicate)
+(domain generatorStartCommanded 1 AutomaticGeneratorStartController)
+(domain generatorStartCommanded 2 EngineGenerator)
+(documentation generatorStartCommanded EnglishWrittenLanguage
+"(&%generatorStartCommanded ?AGS ?GENERATOR) means that the
+&%AutomaticGeneratorStartController ?AGS is calling for the &%EngineGenerator
+?GENERATOR to run, because the &%Battery is low or a scheduled exercise run
+is due.")
+(termFormat EnglishWrittenLanguage generatorStartCommanded "generator start commanded")
+(format EnglishWrittenLanguage generatorStartCommanded "%1 is %n calling for %2 to run")
+
+(=>
+  (generatorStartCommanded ?A ?G)
+  (connected ?A ?G))
+
+;; ---------------------------------------------------------------------------
+;; 12c. Three more faults
+;; ---------------------------------------------------------------------------
+
+(instance InternalInverterFault PowerSystemFaultAttribute)
+(documentation InternalInverterFault EnglishWrittenLanguage "The
+&%PowerSystemFaultAttribute of a &%PowerInverter that has stopped because of
+damage or a failure inside it, rather than because of its battery, its
+loads or its AC source: for example output transistors destroyed by a
+&%VoltageSpike from a &%LightningStrike, or water from a roof leak
+(&%Wetting) inside its case.  A person has to repair or replace it.  OutBack
+inverters report it as operating mode 90, Inverter Error.")
+(termFormat EnglishWrittenLanguage InternalInverterFault "internal inverter fault")
+(termFormat EnglishWrittenLanguage InternalInverterFault "inverter error")
+
+(=>
+  (deviceState ?D InternalInverterFault)
+  (instance ?D PowerInverter))
+
+(instance GeneratorStartFault PowerSystemFaultAttribute)
+(documentation GeneratorStartFault EnglishWrittenLanguage "The
+&%PowerSystemFaultAttribute of an &%AutomaticGeneratorStartController that
+has called for its &%EngineGenerator to run, and the generator has not
+started.  Common reasons are an engine out of &%Fuel, a dead starting
+&%Battery after a &%Freezing night, and a &%Fire in the generator.  Until a
+person fixes the generator, nothing recharges the batteries when the sun is
+not enough, so the system heads for a &%LowBatteryVoltageFault.  OutBack
+inverters report it as operating mode 91, AGS Error.  State it of the
+&%AutomaticGeneratorStartController, not of the &%PowerInverter that reports
+it: a fault of an inverter means that the inverter is not inverting, and an
+AGS error does not stop the inverter.")
+(termFormat EnglishWrittenLanguage GeneratorStartFault "generator start fault")
+(termFormat EnglishWrittenLanguage GeneratorStartFault "AGS error")
+
+;; The criterion: the AGS calls for the generator and it is not running.
+(=>
+  (and
+    (generatorStartCommanded ?A ?G)
+    (not
+      (deviceState ?G DeviceOn)))
+  (faultCriterionMet ?A GeneratorStartFault))
+
+(instance FaultInputActiveFault PowerSystemFaultAttribute)
+(documentation FaultInputActiveFault EnglishWrittenLanguage "The
+&%PowerSystemFaultAttribute of a &%SolarChargeController that has stopped
+because a &%Device wired to its fault input (see &%faultInputDevice) is
+on, such as a rapid-shutdown switch pressed during a &%Fire or an arc-fault
+detector that has found an &%ElectricArc in the &%PhotovoltaicArray.  The
+controller does not charge until the input clears.  OutBack FLEXmax 100 and
+FLEXmax Extreme controllers report it as fault bit 8.")
+(termFormat EnglishWrittenLanguage FaultInputActiveFault "fault input active")
+
+(=>
+  (deviceState ?D FaultInputActiveFault)
+  (instance ?D SolarChargeController))
+
+(=>
+  (and
+    (faultInputDevice ?C ?X)
+    (deviceState ?X DeviceOn))
+  (deviceState ?C FaultInputActiveFault))
+
+(=>
+  (deviceState ?C FaultInputActiveFault)
+  (deviceState ?C SilentChargeStage))
+
+(=>
+  (and
+    (faultInputDevice ?C ?X)
+    (deviceState ?C FaultInputActiveFault)
+    (instance ?P Process)
+    (patient ?P ?X)
+    (holdsDuring
+      (ImmediateFutureFn
+        (WhenFn ?P))
+      (deviceState ?X DeviceOn)))
+  (faultCausedBy ?C FaultInputActiveFault ?P))
+
+;; ---------------------------------------------------------------------------
+;; 12d. Mechanisms
+;; ---------------------------------------------------------------------------
+
+;; A short circuit through the wiring that an inverter's output feeds draws
+;; more current than the inverter's surge limit, so it stops with a shorted
+;; output, and the short is its cause.
+(=>
+  (and
+    (instance ?S ShortCircuit)
+    (path ?S ?W)
+    (acOutputConductor ?I ?W))
+  (faultCriterionMet ?I ShortedOutputFault))
+
+(=>
+  (and
+    (instance ?S ShortCircuit)
+    (path ?S ?W)
+    (acOutputConductor ?I ?W)
+    (deviceState ?I ShortedOutputFault))
+  (faultCausedBy ?I ShortedOutputFault ?S))
+
+;; A short circuit through the cable of a charger's battery temperature
+;; sensor makes the sensor read as a short (a very low resistance), which
+;; is the criterion of ShortedBatteryTemperatureSensorFault.
+(=>
+  (and
+    (instance ?S ShortCircuit)
+    (path ?S ?CAB)
+    (temperatureSensorCable ?C ?CAB))
+  (and
+    (deviceState ?C ShortedBatteryTemperatureSensorFault)
+    (faultCausedBy ?C ShortedBatteryTemperatureSensorFault ?S)))
+
+;; A damaged communication cable carries no data, so the device loses
+;; contact with its controller; a stacked inverter also loses its master.
+(=>
+  (and
+    (communicationCable ?D ?CAB)
+    (attribute ?CAB DeviceDamaged))
+  (deviceState ?D CommunicationErrorWarning))
+
+(=>
+  (and
+    (communicationCable ?D ?CAB)
+    (attribute ?CAB DeviceDamaged)
+    (instance ?X Damaging)
+    (patient ?X ?CAB))
+  (faultCausedBy ?D CommunicationErrorWarning ?X))
+
+(=>
+  (and
+    (stackedWith ?I ?J)
+    (communicationCable ?I ?CAB)
+    (attribute ?CAB DeviceDamaged))
+  (faultCriterionMet ?I StackingFault))
+
+;; A generator that is damaged, or has no fuel, does not run.  If its
+;; automatic start calls for it, the start fails.
+(=>
+  (and
+    (instance ?G EngineGenerator)
+    (attribute ?G DeviceDamaged))
+  (not
+    (deviceState ?G DeviceOn)))
+
+(=>
+  (and
+    (instance ?G EngineGenerator)
+    (forall (?F ?T)
+      (not
+        (and
+          (instance ?F Fuel)
+          (part ?T ?G)
+          (contains ?T ?F)))))
+  (not
+    (deviceState ?G DeviceOn)))
+
+(=>
+  (and
+    (generatorStartCommanded ?A ?G)
+    (deviceState ?A GeneratorStartFault)
+    (attribute ?G DeviceDamaged)
+    (instance ?X Damaging)
+    (patient ?X ?G))
+  (faultCausedBy ?A GeneratorStartFault ?X))
+
+;; A source that is running and wired into an inverter's output circuits
+;; drives that output: a portable generator plugged into a house outlet, or
+;; the grid-tie inverter of a second array connected to the backup loads.
+;; Unless it is the inverter itself, the criterion of ACBackfeedFault in
+;; section 5a then applies.
+(=>
+  (and
+    (or
+      (instance ?G Generator)
+      (instance ?G ACPowerSource))
+    (deviceState ?G DeviceOn)
+    (connected ?G ?W)
+    (acOutputConductor ?I ?W)
+    (not
+      (equal ?G ?I)))
+  (acOutputSuppliedBy ?I ?G))
+
+;; Heating of a device is the cause of its over-temperature fault, and a
+;; damaged fan part is the cause of its fan failure warning.
+(=>
+  (and
+    (deviceState ?D OverTemperatureFault)
+    (instance ?H Heating)
+    (patient ?H ?D))
+  (faultCausedBy ?D OverTemperatureFault ?H))
+
+(=>
+  (and
+    (deviceState ?D FanFailureWarning)
+    (instance ?FAN ElectricFan)
+    (part ?FAN ?D)
+    (attribute ?FAN DeviceDamaged)
+    (instance ?X Damaging)
+    (patient ?X ?FAN))
+  (faultCausedBy ?D FanFailureWarning ?X))
+
+;; A damaged inverter (DeviceDamaged: it cannot serve its purpose) is in
+;; InternalInverterFault, and so, like every fault, does not invert.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (attribute ?I DeviceDamaged))
+  (deviceState ?I InternalInverterFault))
+
+;; The same, composed with section 5's rule that a faulted inverter does not
+;; invert, for provers that time out on the two-step chain.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (attribute ?I DeviceDamaged))
+  (not
+    (deviceState ?I InvertingMode)))
+
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (attribute ?I DeviceDamaged)
+    (instance ?X Damaging)
+    (patient ?X ?I))
+  (faultCausedBy ?I InternalInverterFault ?X))
+
+;; A battery on fire is far above its charging temperature range, so its
+;; battery management system is in over-temperature protection, which stops
+;; both its charging and its discharging (section 9).
+(=>
+  (and
+    (instance ?F Fire)
+    (patient ?F ?B)
+    (managedBattery ?BMS ?B))
+  (deviceState ?BMS OverTemperatureProtection))
+
+;; ---------------------------------------------------------------------------
+;; 12e. Real-world events
+;; ---------------------------------------------------------------------------
+
+;; Rodents chewing a wire or cable can strip its insulation so that its
+;; conductors touch (a short circuit), or cut it (damage).
+(=>
+  (and
+    (instance ?C Chewing)
+    (agent ?C ?R)
+    (instance ?R Rodent)
+    (patient ?C ?W)
+    (or
+      (instance ?W Wire)
+      (instance ?W Cable)))
+  (modalAttribute
+    (or
+      (exists (?S)
+        (and
+          (instance ?S ShortCircuit)
+          (path ?S ?W)
+          (causes ?C ?S)))
+      (exists (?X)
+        (and
+          (instance ?X Damaging)
+          (patient ?X ?W)
+          (causes ?C ?X)))) Possibility))
+
+;; Flood water reaching an outlet or a cable can short it.
+(=>
+  (and
+    (instance ?F Flooding)
+    (instance ?W Wetting)
+    (causes ?F ?W)
+    (patient ?W ?O)
+    (or
+      (instance ?O ElectricalOutlet)
+      (instance ?O Cable)))
+  (modalAttribute
+    (exists (?S)
+      (and
+        (instance ?S ShortCircuit)
+        (path ?S ?O)
+        (causes ?W ?S))) Possibility))
+
+;; A nail or screw driven through a power cable can short it.
+(=>
+  (and
+    (instance ?I Impacting)
+    (patient ?I ?W)
+    (instance ?W PowerCable))
+  (modalAttribute
+    (exists (?S)
+      (and
+        (instance ?S ShortCircuit)
+        (path ?S ?W)
+        (causes ?I ?S))) Possibility))
+
+;; Lightning can cause a voltage spike in the wiring of a nearby system, and
+;; (by SUMO's definition of VoltageSpike) a spike can damage a device.
+(=>
+  (instance ?L LightningStrike)
+  (modalAttribute
+    (exists (?S)
+      (and
+        (instance ?S VoltageSpike)
+        (causes ?L ?S))) Possibility))
+
+;; A tree falling in a storm can break a power cable it lands on.
+(=>
+  (and
+    (instance ?F Falling)
+    (patient ?F ?T)
+    (instance ?T Tree)
+    (destination ?F ?W)
+    (instance ?W PowerCable))
+  (modalAttribute
+    (exists (?X)
+      (and
+        (instance ?X Damaging)
+        (patient ?X ?W)
+        (causes ?F ?X))) Possibility))
+
+(=>
+  (instance ?S Windstorm)
+  (modalAttribute
+    (exists (?F ?T)
+      (and
+        (instance ?F Falling)
+        (patient ?F ?T)
+        (instance ?T Tree)
+        (causes ?S ?F))) Possibility))
+
+;; A fire can damage a device it burns, and it heats the devices near it.
+(=>
+  (and
+    (instance ?F Fire)
+    (patient ?F ?D)
+    (instance ?D Device))
+  (modalAttribute
+    (exists (?X)
+      (and
+        (instance ?X Damaging)
+        (patient ?X ?D)
+        (causes ?F ?X))) Possibility))
+
+(=>
+  (and
+    (or
+      (instance ?F Fire)
+      (instance ?F ForestFire))
+    (instance ?D ElectricDevice)
+    (eventLocated ?F ?L)
+    (orientation ?D ?L Near))
+  (modalAttribute
+    (exists (?H)
+      (and
+        (instance ?H Heating)
+        (patient ?H ?D)
+        (causes ?F ?H))) Possibility))
+
+;; A nest built in a device's vents, or dust from a dust storm on its heat
+;; sink, keeps air from cooling it, so the heat of its own operation can
+;; raise it above its maximum operating temperature.  A nest in a fan can
+;; stop the fan.
+(=>
+  (and
+    (instance ?N Nest)
+    (located ?N ?D)
+    (instance ?D ElectricDevice))
+  (modalAttribute
+    (exists (?H)
+      (and
+        (instance ?H Heating)
+        (patient ?H ?D))) Possibility))
+
+(=>
+  (and
+    (instance ?N Nest)
+    (located ?N ?FAN)
+    (instance ?FAN ElectricFan))
+  (modalAttribute
+    (attribute ?FAN DeviceDamaged) Possibility))
+
+(=>
+  (and
+    (instance ?S DustStorm)
+    (instance ?HS HeatSink)
+    (part ?HS ?D)
+    (instance ?D ElectricDevice)
+    (located ?D ?L)
+    (eventLocated ?S ?L))
+  (modalAttribute
+    (exists (?H)
+      (and
+        (instance ?H Heating)
+        (patient ?H ?D)
+        (causes ?S ?H))) Possibility))
+
+;; Snow covering a solar array can stop it generating altogether (a thin or
+;; partial layer only reduces it).  That, or panels stolen from the array,
+;; leaves the batteries less charging than the loads draw, so they can run
+;; down to the inverter's low-battery cut-out.
+(=>
+  (and
+    (instance ?SN Snow)
+    (instance ?A PhotovoltaicArray)
+    (covers ?SN ?A))
+  (modalAttribute
+    (not
+      (exists (?G)
+        (and
+          (instance ?G ElectricalPowerGeneration)
+          (instrument ?G ?A)))) Possibility))
+
+;; Hail can crack a solar panel; a cracked panel's damaged connections can
+;; let an electric arc form, which an arc-fault detector on a charge
+;; controller's fault input detects.
+(=>
+  (and
+    (instance ?H Hailing)
+    (instance ?P SolarPanel)
+    (located ?P ?L)
+    (eventLocated ?H ?L))
+  (modalAttribute
+    (exists (?X)
+      (and
+        (instance ?X Damaging)
+        (patient ?X ?P)
+        (causes ?H ?X))) Possibility))
+
+(=>
+  (and
+    (instance ?P SolarPanel)
+    (attribute ?P DeviceDamaged))
+  (modalAttribute
+    (exists (?A)
+      (and
+        (instance ?A ElectricArc)
+        (eventLocated ?A ?P))) Possibility))
+
+;; Cooling raises the open-circuit voltage of a solar panel (silicon cells
+;; gain about 0.3 percent per degree Celsius below 25), so on a very cold,
+;; clear morning an array wired close to its controller's limit can go above
+;; it, which is the criterion of HighArrayVoltageFault in section 5a.
+(=>
+  (and
+    (instance ?CO Cooling)
+    (patient ?CO ?A)
+    (instance ?A PhotovoltaicArray)
+    (connected ?A ?C)
+    (instance ?C SolarChargeController)
+    (maximumArrayVoltage ?C
+      (MeasureFn ?MAX ?U)))
+  (modalAttribute
+    (exists (?V)
+      (and
+        (measure ?A
+          (MeasureFn ?V ?U))
+        (greaterThan ?V ?MAX))) Possibility))
+
+;; A fire in an engine generator can damage it so that it cannot run.  (A
+;; starting battery left too weak by a cold night is the other usual reason
+;; a generator does not start; see the typical causes below.)
+(=>
+  (and
+    (instance ?F Fire)
+    (patient ?F ?G)
+    (instance ?G EngineGenerator))
+  (modalAttribute
+    (attribute ?G DeviceDamaged) Possibility))
+
+;; Condensation on a connector can corrode it, and a corroded connector can
+;; stop carrying signals.
+(=>
+  (and
+    (instance ?C Condensing)
+    (located ?C ?X)
+    (instance ?X Cable))
+  (modalAttribute
+    (exists (?R)
+      (and
+        (instance ?R Corrosion)
+        (patient ?R ?X)
+        (causes ?C ?R))) Possibility))
+
+(=>
+  (and
+    (instance ?R Corrosion)
+    (patient ?R ?X)
+    (instance ?X Cable))
+  (modalAttribute
+    (attribute ?X DeviceDamaged) Possibility))
+
+;; ---------------------------------------------------------------------------
+;; 12f. Typical causes of each fault and warning
+;;
+;; Every cause the monitor's simulator uses (data/fault_catalog.json) that
+;; has a SUMO process class.  Overloads and failing generator governors and
+;; voltage regulators are states of devices rather than processes, so they
+;; are covered by the criteria of section 5a instead.
+;; ---------------------------------------------------------------------------
+
+(typicalFaultCause Chewing ShortedOutputFault)
+(typicalFaultCause Flooding ShortedOutputFault)
+(typicalFaultCause Impacting ShortedOutputFault)
+(typicalFaultCause ShortCircuit ShortedOutputFault)
+
+(typicalFaultCause Chewing ShortedBatteryTemperatureSensorFault)
+(typicalFaultCause Maintaining ShortedBatteryTemperatureSensorFault)
+
+(typicalFaultCause Chewing CommunicationErrorWarning)
+(typicalFaultCause LightningStrike CommunicationErrorWarning)
+(typicalFaultCause Corrosion CommunicationErrorWarning)
+
+(typicalFaultCause Chewing StackingFault)
+(typicalFaultCause Repairing StackingFault)
+(typicalFaultCause Installing StackingFault)
+
+(typicalFaultCause ForestFire OverTemperatureFault)
+(typicalFaultCause DustStorm OverTemperatureFault)
+(typicalFaultCause Heating OverTemperatureFault)
+
+(typicalFaultCause DustStorm FanFailureWarning)
+
+(typicalFaultCause Snowing LowBatteryVoltageFault)
+(typicalFaultCause Stealing LowBatteryVoltageFault)
+(typicalFaultCause Fire LowBatteryVoltageFault)
+
+(typicalFaultCause LightningStrike HighBatteryVoltageFault)
+(typicalFaultCause Installing HighBatteryVoltageFault)
+
+(typicalFaultCause Installing ACBackfeedFault)
+(typicalFaultCause Maintaining ACBackfeedFault)
+
+(typicalFaultCause Windstorm PhaseLossFault)
+(typicalFaultCause Fire PhaseLossFault)
+
+(typicalFaultCause Fire GeneratorStartFault)
+(typicalFaultCause Cooling GeneratorStartFault)
+
+(typicalFaultCause Hailing FaultInputActiveFault)
+(typicalFaultCause Fire FaultInputActiveFault)
+
+(typicalFaultCause Cooling HighArrayVoltageFault)
+(typicalFaultCause Repairing HighArrayVoltageFault)
+
+(typicalFaultCause Condensing TemperatureSensorFailureWarning)
+(typicalFaultCause LightningStrike TemperatureSensorFailureWarning)
+
+(typicalFaultCause LightningStrike InternalInverterFault)
+(typicalFaultCause Wetting InternalInverterFault)

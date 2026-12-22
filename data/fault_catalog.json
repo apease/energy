@@ -1,5 +1,5 @@
 {
-  "about": "Every fault, warning and error mode that an OutBack inverter (FX, FXR, Radian) or charge controller (FLEXmax, MX60) reports in the MATE3 Data Stream, plus two failures of the data link itself. Each entry gives the code that is set, what the simulated system does while it lasts, and real-world events that cause it, named with SUMO terms. Codes are from data/datastream_codes.csv (OutBack, MATE3 Data Stream); the SUMO attribute is the one EnergySystems.kif gives the code.",
+  "about": "Every fault, warning and error mode that an OutBack inverter (FX, FXR, Radian) or charge controller (FLEXmax, MX60) reports in the MATE3 Data Stream, plus two failures of the data link itself. Each entry gives the code that is set, what the simulated system does while it lasts, and real-world events that cause it, named with SUMO terms. Codes are from data/datastream_codes.csv (OutBack, MATE3 Data Stream); the SUMO attribute is the one EnergySystems.kif gives the code. EnergySystems.kif section 12 states these causes as rules (faultCausedBy, typicalFaultCause).",
   "faults": [
     {
       "id": "low_vac_output", "group": "Inverter errors", "title": "Low AC output voltage",
@@ -234,7 +234,7 @@
     },
     {
       "id": "inverter_error", "group": "Inverter modes", "title": "Inverter error",
-      "outback": "Inverter Error (mode 90)", "sumo": "PowerSystemFaultAttribute",
+      "outback": "Inverter Error (mode 90)", "sumo": "InternalInverterFault",
       "codes": {"all": [{"field": "mode", "value": 90}]},
       "meaning": "The inverter has stopped with an internal error.",
       "minutes": [15, 90],
@@ -246,7 +246,7 @@
     },
     {
       "id": "ags_error", "group": "Inverter modes", "title": "Generator start error",
-      "outback": "AGS Error (mode 91)", "sumo": null,
+      "outback": "AGS Error (mode 91)", "sumo": "GeneratorStartFault",
       "codes": {"all": [{"field": "mode", "value": 91}]},
       "meaning": "The automatic generator start asked the generator to run and it did not.",
       "minutes": [20, 120],
@@ -254,7 +254,7 @@
       "effects": {"gen": "block"},
       "causes": [
         {"text": "A fire breaks out in the generator, and its engine stops.", "sumo": ["Fire", "Smoke", "EngineGenerator"]},
-        {"text": "The generator's starting battery is dead after a freezing night.", "sumo": ["Freezing", "Battery", "EngineGenerator"]},
+        {"text": "The generator's starting battery is dead after a freezing night.", "sumo": ["Cooling", "Battery", "EngineGenerator"]},
         {"text": "The generator is out of fuel.", "sumo": ["DieselFuel", "Fuel", "AutomaticGeneratorStartController"]}
       ]
     },
@@ -272,7 +272,7 @@
     },
     {
       "id": "cc_fault_input", "group": "Charge controller faults", "title": "Fault input active",
-      "outback": "Fault Input Active (FLEXmax 100 and Extreme only)", "sumo": null,
+      "outback": "Fault Input Active (FLEXmax 100 and Extreme only)", "sumo": "FaultInputActiveFault",
       "codes": {"all": [{"field": "cc_fault", "bit": 8}]},
       "meaning": "An external device wired to the controller's fault input has stopped it. Only the FLEXmax 100 and FLEXmax Extreme report this code.",
       "minutes": [15, 90],
@@ -328,7 +328,7 @@
       "effects": {"cc_off": true, "pv_v": 158},
       "causes": [
         {"text": "On a very cold, clear morning, the panels' open-circuit voltage rises above the controller's maximum.",
-         "sumo": ["Freezing", "ClearWeather", "PhotovoltaicArray"]},
+         "sumo": ["Cooling", "ClearWeather", "PhotovoltaicArray"]},
         {"text": "After hail damage, replacement panels with a higher voltage are wired into the same string.",
          "sumo": ["Hailing", "Repairing", "SolarPanel"]}
       ]
