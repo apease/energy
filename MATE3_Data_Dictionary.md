@@ -296,7 +296,7 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Inverter input modes | `InverterInputModeAttribute`: `GeneratorInputMode`, `SupportInputMode`, `GridTiedInputMode`, `UPSInputMode`, `BackupInputMode`, `MiniGridInputMode`, `GridZeroInputMode`; relation `inverterInputMode` (single-valued: the mode of the input in use) |
 | Faults (10) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault` |
 | Warnings (8) | `PowerSystemWarningAttribute`: AC input frequency high/low, AC input voltage high/low, input current limit exceeded, temperature sensor failure, communication error, fan failure |
-| OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
+| OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackMX60`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
 | Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
 
 Rules include:
@@ -483,7 +483,7 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 - overloads;
 - unexplained load and stale or corrupted data.
 
-The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list. Every statement the data stream can confirm is checked against it: the device class on each HUB port, the battery's nominal voltage and cells, array and inverter and generator ratings, the controllers' maximum array voltage, the AC source, and what each FLEXnet DC shunt measures. A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed. The **System** view draws the hardware from the description, with live power on every link.
+The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list. Every statement the data stream can confirm is checked against it: the device class on each HUB port, the battery's nominal voltage and cells, array and inverter and generator ratings, the controllers' maximum array voltage, the AC source, and what each FLEXnet DC shunt measures. A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed. The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
 
 ### 5.9 Next steps
 

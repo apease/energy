@@ -74,8 +74,8 @@ def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Option
             out.append(_a("soc", "warning", "Battery low", f"State of charge {soc}%."))
     temp, amps = snap.get("battery_temp_c"), snap.get("battery_a") or 0.0
     if temp is not None:
-        if chem.startswith("Lithium"):
-            lo_t, hi_t = cfgmod.LITHIUM_CHARGE_TEMP_C
+        if chem.startswith("Lithium") or bat.get("charge_temp_c"):
+            lo_t, hi_t = bat.get("charge_temp_c") or cfgmod.LITHIUM_CHARGE_TEMP_C
             if amps > 0.5 and temp < lo_t:
                 out.append(_a("coldcharge", "critical", "Charging a cold lithium battery",
                               f"{temp} °C while charging at {amps:.1f} A; typical minimum {lo_t:.0f} °C."))
@@ -84,6 +84,16 @@ def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Option
                               f"{temp} °C while charging; typical maximum {hi_t:.0f} °C."))
         if temp > 50:
             out.append(_a("hot", "warning", "Battery hot", f"{temp} °C."))
+
+    for key, sign, what in (("max_charge_a", 1, "charge"), ("max_discharge_a", -1, "discharge")):
+        lim = bat.get(key)
+        if lim and amps * sign > lim:
+            out.append(_a(f"bms{what}", "serious", f"Battery {what} current above the BMS limit",
+                          f"{abs(amps):.0f} A against the {lim:.0f} A {what} limit of the battery's BMS, which may "
+                          "disconnect the battery."))
+        elif lim and amps * sign > 0.9 * lim:
+            out.append(_a(f"bms{what}", "warning", f"Battery {what} current near the BMS limit",
+                          f"{abs(amps):.0f} A; limit {lim:.0f} A."))
 
     rated_inv = sum(float(i.get("rated_w") or 0) for i in eq.get("inverters") or [])
     load = snap.get("load_w")

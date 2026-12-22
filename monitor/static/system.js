@@ -11,6 +11,33 @@ const STATUS = {
   nodata: { word: "No data", color: "--muted", icon: "–" },
   info: { word: "", color: "--muted", icon: "" },
 };
+// Line drawings of the components (40 x 40), drawn with the text color.
+const ICONS = {
+  solar: "M6 8 L34 8 L30 26 L2 26 Z M13 8 L10 26 M20 8 L17 26 M27 8 L24 26 M4 14 L32 14 M3 20 L31 20 M16 26 L16 34 M10 34 L22 34",
+  controller: "M7 4 H33 V36 H7 Z M11 8 H29 V17 H11 Z M21 21 L17 28 H22 L19 34 M12 32 h0 M28 32 h0",
+  battery: "M4 11 H36 V34 H4 Z M9 11 V7 H15 V11 M25 11 V7 H31 V11 M9 21 H16 M12.5 17.5 V24.5 M25 21 H31",
+  monitor: "M6 6 H34 V34 H6 Z M11 26 A9 9 0 0 1 29 26 M20 26 L25 18 M12 30 H28",
+  inverter: "M4 6 H36 V34 H4 Z M4 34 L36 6 M8 12 H18 M8 16 H10 M12 16 H14 M16 16 H18 M21 27 q2.5 -6 5 0 q2.5 6 5 0",
+  generator: "M4 13 H36 V30 H4 Z M8 13 L11 7 H29 L32 13 M14 21.5 m-5 0 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0 M24 17 H32 V23 H24 Z M9 30 v4 M31 30 v4",
+  grid: "M20 3 L12 37 M20 3 L28 37 M14 29 H26 M16 21 H24 M7 11 H33 M13 37 L25 21 M27 37 L15 21 M7 11 v3 M33 11 v3",
+  house: "M3 20 L20 5 L37 20 M8 16 V36 H32 V16 M17 36 V26 H23 V36 M26 21 h3 v3 h-3 Z",
+  hub: "M6 6 H34 V34 H6 Z M10 10 H30 V22 H10 Z M12 28 h4 M18 28 h4 M24 28 h4",
+};
+function icon(name, x, y, size = 38) {
+  const g = el("svg:g", { transform: `translate(${x},${y}) scale(${size / 40})`, class: "dicon", "aria-hidden": "true" });
+  g.appendChild(el("svg:path", { d: ICONS[name] || ICONS.hub }));
+  return g;
+}
+function portOf(st, item) {
+  const p = (st.ports || {})[item.id];
+  return p != null ? p : item.port;
+}
+function portText(st, item) {
+  const p = portOf(st, item);
+  if (p == null) return "";
+  return item.port == null ? ` · HUB ${p} (matched)` : ` · HUB ${p}`;
+}
+function clsOf(st, id, fallback) { return pretty((st.classes || {})[id] || fallback); }
 const SEV_WORD = { critical: "critical", serious: "conflict", warning: "warning", info: "note", error: "error" };
 
 function pretty(cls) {
@@ -37,7 +64,7 @@ function renderStrip(st) {
   $("sx-src-name").textContent = grid ? "Grid" : "Generator";
   $("sx-src").textContent = fmtW(s.ac_input_w);
   $("sx-src-d").textContent = `today ${kwh(grid ? e.grid_kwh : e.generator_kwh)}`;
-  const c = st.conflicts || [];
+  const c = (st.conflicts || []).filter((x) => x.severity !== "info");
   const iss = ((st.site_description || {}).issues || []).filter((i) => i.severity === "error");
   $("sx-cfg").textContent = c.length ? `${c.length} conflict${c.length > 1 ? "s" : ""}` : iss.length ? `${iss.length} error${iss.length > 1 ? "s" : ""}` : "Consistent";
   $("sx-cfg-d").textContent = (st.site_description || {}).source === "kif" ? "from the SUO-KIF description" : "from the JSON equipment list";
@@ -47,7 +74,7 @@ function renderStrip(st) {
 function deviceAt(st, kind, port) { return (st.devices || {})[`${kind}:${port}`]; }
 
 function statusOf(st, id, rec, extraFault) {
-  const c = (st.conflicts || []).filter((x) => x.device === id);
+  const c = (st.conflicts || []).filter((x) => x.device === id && x.severity !== "info");
   if (rec && ((rec.errors || []).length || (rec.faults || []).length || extraFault)) return "fault";
   if (c.some((x) => x.severity === "serious")) return "check";
   if (rec && (rec.warnings || []).length) return "warning";
@@ -63,8 +90,8 @@ function buildModel(st) {
   const nodes = [], links = [];
   // Charge controllers and their arrays.
   ccs.forEach((cc, i) => {
-    const r = deviceAt(st, "charge_controller", cc.port);
-    nodes.push({ id: cc.id, col: 1, row: i, title: label(st, cc.id), cls: pretty(cc.model), port: cc.port, status: statusOf(st, cc.id, r),
+    const r = deviceAt(st, "charge_controller", portOf(st, cc));
+    nodes.push({ id: cc.id, col: 1, row: i, title: label(st, cc.id), cls: clsOf(st, cc.id, cc.model), port: portOf(st, cc), portText: portText(st, cc), icon: "controller", status: statusOf(st, cc.id, r),
       lines: r ? [`${fmtW(r.output_a * r.battery_v)} to battery`, `array ${r.pv_v} V · ${r.pv_a} A`, `${r.mode_name} · ${r.daily_kwh} kWh today`] : ["no data from this port"] });
     const mine = arrays.filter((a) => a.controller === cc.id);
     const rated = mine.reduce((t, a) => t + (a.panels || 0) * (a.panel_w || 0), 0);
@@ -82,15 +109,15 @@ function buildModel(st) {
     const peers = arrays.filter((x) => x.controller === a.controller);
     const k = peers.indexOf(a);
     const rated = (a.panels || 0) * (a.panel_w || 0);
-    const r = ci >= 0 ? deviceAt(st, "charge_controller", ccs[ci].port) : null;
-    nodes.push({ id: a.id, col: 0, row: ci >= 0 ? ci + k * 0.55 : spare++, title: label(st, a.id), cls: "Photovoltaic array",
+    const r = ci >= 0 ? deviceAt(st, "charge_controller", portOf(st, ccs[ci])) : null;
+    nodes.push({ id: a.id, col: 0, row: ci >= 0 ? ci + k * 0.62 : spare++, title: label(st, a.id), cls: "Photovoltaic array", icon: "solar",
       status: statusOf(st, a.id, ci >= 0 ? r : undefined),
       lines: [rated ? `${a.panels} × ${a.panel_w} W = ${fmtW(rated)}` : "rating not given", r ? `${fmtW(r.pv_a * r.pv_v / peers.length)} now` : ""] , small: peers.length > 1 });
   });
   // Battery bank and monitor.
-  const monRec = mon ? deviceAt(st, "battery_monitor", mon.port) : null;
+  const monRec = mon ? deviceAt(st, "battery_monitor", portOf(st, mon)) : null;
   const nRows = Math.max(ccs.length, invs.length, 1);
-  nodes.push({ id: bat.id || "battery", col: 2, row: (nRows - 1) / 2, title: label(st, bat.id || "Battery"), cls: pretty(bat.chemistry),
+  nodes.push({ id: bat.id || "battery", col: 2, row: (nRows - 1) / 2, title: label(st, bat.id || "Battery"), cls: pretty(bat.chemistry), icon: "battery",
     status: statusOf(st, bat.id, monRec === undefined && mon ? undefined : {}, (st.alerts || []).some((a) => a.id === "overvoltage" || a.id === "undervoltage")),
     lines: [s.soc != null ? `${s.soc}% charged` : `${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`,
             s.battery_v != null ? `${s.battery_v.toFixed(1)} V · ${s.battery_w == null ? "–" : (s.battery_w >= 0 ? "in " : "out ") + fmtW(Math.abs(s.battery_w))}` : "",
@@ -98,19 +125,19 @@ function buildModel(st) {
   if (mon) {
     const sh = monRec ? ["A", "B", "C"].filter((n) => (mon.shunts || {})[n] && mon.shunts[n] !== "none")
       .map((n) => `${n} ${mon.shunts[n].replace("_", " ")} ${monRec.shunts[n] >= 0 ? "+" : ""}${monRec.shunts[n].toFixed(1)} A`) : ["no data from this port"];
-    nodes.push({ id: mon.id, col: 2, row: (nRows - 1) / 2 - 0.95, title: label(st, mon.id), cls: "FLEXnet DC battery monitor", port: mon.port,
+    nodes.push({ id: mon.id, col: 2, row: (nRows - 1) / 2 - 0.95, title: label(st, mon.id), cls: "FLEXnet DC battery monitor", port: portOf(st, mon), portText: portText(st, mon), icon: "monitor",
       status: statusOf(st, mon.id, monRec), lines: sh.slice(0, 3), small: true });
   }
   // Inverters, their AC source and the loads.
   invs.forEach((inv, i) => {
-    const r = deviceAt(st, "inverter", inv.port);
+    const r = deviceAt(st, "inverter", portOf(st, inv));
     let out = null, chg = null, inp = null;
     if (r) {
       out = r.legs.reduce((t, l) => t + Math.max(0, l.inv_a + l.buy_a - l.chg_a) * l.ac_out_v, 0);
       chg = r.legs.reduce((t, l) => t + l.chg_a * l.ac_in_v, 0);
       inp = r.legs.reduce((t, l) => t + l.buy_a * l.ac_in_v, 0);
     }
-    nodes.push({ id: inv.id, col: 3, row: i, title: label(st, inv.id), cls: pretty(inv.model), port: inv.port, status: statusOf(st, inv.id, r),
+    nodes.push({ id: inv.id, col: 3, row: i, title: label(st, inv.id), cls: clsOf(st, inv.id, inv.model), port: portOf(st, inv), portText: portText(st, inv), icon: "inverter", status: statusOf(st, inv.id, r),
       lines: r ? [`${r.mode_name}`, `AC out ${fmtW(out)} at ${r.legs[0].ac_out_v} V`, chg ? `charging ${fmtW(chg)}` : (inv.rated_w ? `rated ${fmtW(inv.rated_w)}` : r.ac_mode)] : ["no data from this port"] });
     const dc = r ? (chg > 0 ? -chg * 0.9 : (r.legs.reduce((t, l) => t + l.inv_a * l.ac_out_v, 0)) / 0.92) : null;
     links.push({ from: bat.id || "battery", to: inv.id, w: dc, color: "--s4" });
@@ -122,17 +149,17 @@ function buildModel(st) {
   srcIds.forEach((id, k) => {
     const isGen = gen && id === gen.id || id === "generator";
     const declared = invs.some((inv) => (inv.ac_source_id || "") === id) || !invs.some((inv) => inv.ac_input_declared === true);
-    nodes.push({ id, col: 3, row: -1.05 - k * 0.8, title: label(st, id === "grid" ? "Grid" : id), cls: isGen ? "Engine generator" : "Electrical grid",
+    nodes.push({ id, col: 3, row: -1.05 - k * 0.8, title: label(st, id === "grid" ? "Grid" : id), cls: isGen ? "Engine generator" : "Electrical grid", icon: isGen ? "generator" : "grid",
       status: statusOf(st, id, {}), small: true,
       lines: [`${fmtW(s.ac_input_w)} in` + (isGen && gen.rated_w ? ` · rated ${fmtW(gen.rated_w)}` : ""), declared ? "" : "assumed: not described"] });
   });
   const running = ((st.analysis || {}).running || []).slice(0, 5);
-  nodes.push({ id: "loads", col: 4, row: (nRows - 1) / 2, title: "Loads", cls: `${(st.loads || []).length} devices listed`, status: "info",
+  nodes.push({ id: "loads", col: 4, row: (nRows - 1) / 2, title: "Loads", cls: (st.loads || []).length ? `${st.loads.length} devices listed` : "AC load panel", icon: "house", status: "info",
     lines: [`${fmtW(s.load_w)} now`, ...running.map((r) => `~${fmtW(r.watts)} ${r.id}`)], tall: running.length > 1 });
   return { nodes, links };
 }
 
-const COLX = [20, 250, 490, 760, 1010], BOXW = [190, 200, 220, 210, 190], ROWH = 150;
+const COLX = [16, 276, 546, 836, 1116], BOXW = [222, 230, 250, 240, 214], ROWH = 150;
 
 function renderDiagram(st) {
   const box = $("diagram");
@@ -142,7 +169,7 @@ function renderDiagram(st) {
   const minRow = Math.min(0, ...rows), maxRow = Math.max(0, ...rows);
   const hub = nodes.filter((n) => n.port != null);
   const y0 = 16 - minRow * ROWH;                 // the highest box starts 16 px from the top
-  const W = 1220, H = y0 + maxRow * ROWH + 150 + (hub.length ? 100 : 10);
+  const W = 1346, H = y0 + maxRow * ROWH + 150 + (hub.length ? 100 : 10);
   const pos = {};
   for (const n of nodes) {
     const h = n.tall ? 40 + 16 * n.lines.length : n.small ? 78 : n.big ? 112 : 98;
@@ -174,11 +201,11 @@ function renderDiagram(st) {
   }
   // HUB network.
   if (hub.length) {
-    const hy = y0 + maxRow * ROWH + 150, hx = 470, hw = 280;
-    svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 46, rx: 8, class: "dnode hubbox" }));
-    svg.appendChild(el("svg:text", { x: hx + hw / 2, y: hy + 20, "text-anchor": "middle", class: "dtitle" }, "MATE3 + HUB"));
-    svg.appendChild(el("svg:text", { x: hx + hw / 2, y: hy + 37, "text-anchor": "middle", class: "dline" },
-                       `${(st.source || {}).name || ""}`));
+    const hy = y0 + maxRow * ROWH + 150, hx = 536, hw = 270;
+    svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 52, rx: 8, class: "dnode hubbox" }));
+    svg.appendChild(icon("hub", hx + 10, hy + 9, 34));
+    svg.appendChild(el("svg:text", { x: hx + 54, y: hy + 22, class: "dtitle" }, "MATE3 + HUB"));
+    svg.appendChild(el("svg:text", { x: hx + 54, y: hy + 40, class: "dline" }, `${(st.source || {}).name || ""}`));
     hub.forEach((n, i) => {
       const p = pos[n.id];
       const tx = hx + 20 + (i + 0.5) * ((hw - 40) / hub.length);
@@ -193,9 +220,11 @@ function renderDiagram(st) {
     const g = el("svg:g", { class: "dgroup", tabindex: 0, transform: `translate(${p.x},${p.y})` });
     g.appendChild(el("svg:rect", { width: p.w, height: p.h, rx: 9, class: "dnode" }));
     if (n.status !== "info") g.appendChild(el("svg:rect", { width: 5, height: p.h - 16, x: 0, y: 8, rx: 2, fill: css(S.color) }));
-    g.appendChild(el("svg:text", { x: 14, y: 20, class: "dtitle" }, n.title));
-    g.appendChild(el("svg:text", { x: 14, y: 36, class: "dcls" }, n.cls + (n.port != null ? ` · HUB ${n.port}` : "")));
-    n.lines.filter((l) => l).forEach((l, k) => g.appendChild(el("svg:text", { x: 14, y: 54 + k * 16, class: "dline" }, l)));
+    g.appendChild(icon(n.icon, 12, 12, n.small ? 30 : 38));
+    const tx = n.small ? 50 : 58;
+    g.appendChild(el("svg:text", { x: tx, y: 20, class: "dtitle" }, n.title));
+    g.appendChild(el("svg:text", { x: tx, y: 36, class: "dcls" }, n.cls + (n.portText || "")));
+    n.lines.filter((l) => l).forEach((l, k) => g.appendChild(el("svg:text", { x: tx, y: 54 + k * 16, class: "dline" }, l)));
     if (n.status !== "info") {
       const t = el("svg:text", { x: p.w - 10, y: 20, "text-anchor": "end", class: "dstatus" }, `${S.icon} ${S.word}`);
       g.appendChild(t);
@@ -219,7 +248,7 @@ function renderDiagram(st) {
     const statusW = status ? status.getComputedTextLength() + 16 : 0;
     g.querySelectorAll("text").forEach((t) => {
       if (t === status) return;
-      const room = w - 14 - 8 - (t.classList.contains("dtitle") ? statusW : 0);
+      const room = w - +t.getAttribute("x") - 8 - (t.classList.contains("dtitle") ? statusW : 0);
       let txt = t.textContent;
       while (txt.length > 3 && t.getComputedTextLength() > room) {
         txt = txt.slice(0, -2);
@@ -255,11 +284,12 @@ function renderChecks(st) {
   const ul = $("conflicts");
   ul.replaceChildren();
   const list = st.conflicts || [];
-  if (!list.length) ul.appendChild(el("li", { class: "none" }, "No conflicts: everything the description says that the MATE3 can confirm agrees with its data."));
+  if (!list.some((c) => c.severity !== "info")) ul.appendChild(el("li", { class: "none" }, "No conflicts: everything the description says that the MATE3 can confirm agrees with its data."));
   list.forEach((c) => ul.appendChild(checkItem(c)));
   const cnt = $("checks-count");
-  cnt.textContent = list.length || "";
-  cnt.className = "count " + (list.some((c) => c.severity === "serious") ? "critical" : list.length ? "warning" : "");
+  const real = list.filter((c) => c.severity !== "info");
+  cnt.textContent = real.length || "";
+  cnt.className = "count " + (real.some((c) => c.severity === "serious") ? "critical" : real.length ? "warning" : "");
   $("checks-source").textContent = sd.source === "kif"
     ? `Checking the ${sd.statements} statements of ${sd.kif_path} against the MATE3 data stream.`
     : "No SUO-KIF description is loaded: checking the JSON equipment list. Add one on the Site statements tab.";

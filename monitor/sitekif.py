@@ -40,7 +40,7 @@ TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|[()]|[^\s()"]+')
 INVERTER_CLASSES = {"OutBackFXRInverter": "OutBackFXRInverter", "OutBackFXInverter": "OutBackFXInverter",
                     "OutBackRadianInverter": "OutBackRadianInverter", "InverterCharger": None,
                     "PowerInverter": None}
-CONTROLLER_CLASSES = {"OutBackFLEXmax": "OutBackFLEXmax", "MPPTChargeController": None,
+CONTROLLER_CLASSES = {"OutBackFLEXmax": "OutBackFLEXmax", "OutBackMX60": "OutBackMX60", "MPPTChargeController": None,
                       "SolarChargeController": None}
 MONITOR_CLASSES = {"OutBackFLEXnetDC", "BatteryMonitor"}
 ARRAY_CLASSES = {"PhotovoltaicArray", "SolarPanel"}
@@ -50,6 +50,8 @@ GENERATOR_CLASSES = {"EngineGenerator", "Generator"}
 GRID_CLASSES = {"ElectricalGrid"}
 SITE_CLASSES = {"SolarBatteryPowerSystem", "PhysicalSystem"}
 CONTROLLER_SYSTEM_CLASSES = {"OutBackMATE3", "PowerSystemController"}
+BMS_CLASSES = {"BatteryManagementSystem", "CentralizedBatteryManagementSystem",
+               "DistributedBatteryManagementSystem", "ModularBatteryManagementSystem", "ProtectionCircuitModule"}
 
 POWER_UNITS = {"Watt": 1.0, "KiloWatt": 1000.0, "Kilowatt": 1000.0}
 #: The relations the monitor reads, with their arities.
@@ -57,7 +59,8 @@ USED = {"instance": 2, "hubPort": 2, "ratedContinuousPower": 2, "nominalVoltage"
         "ratedChargeCapacity": 2, "cellsInSeries": 2, "panelCount": 2, "panelRatedPower": 2,
         "suppliesPowerTo": 2, "acInputSource": 2, "monitoredBattery": 2, "shuntChannelMeasures": 3,
         "electricalLoadOf": 2, "systemPart": 2, "maximumArrayVoltage": 2, "stackedWith": 2,
-        "statePowerRange": 4, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2}
+        "statePowerRange": 4, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
+        "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2}
 IGNORED_HEADS = {"documentation", "comment", "format", "relatedInternalConcept"}
 
 
@@ -243,6 +246,8 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
             return "site"
         if c in CONTROLLER_SYSTEM_CLASSES:
             return "system_controller"
+        if c in BMS_CLASSES:
+            return "bms"
         if c in load_classes:
             return "load"
         return "other"
@@ -470,6 +475,26 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
             x = volts(table, b, key)
             if x:
                 bat[key] = x
+        for st in facts.get("chargingTemperatureRange", []):
+            if st.form[1] == b:
+                lo, hi = _num(st.form[2]), _num(st.form[3])
+                if lo is None or hi is None or lo > hi:
+                    sd.issues.append(_issue("error", "chargingTemperatureRange needs two numbers, low first",
+                                            st.text, st.line))
+                else:
+                    bat["charge_temp_c"] = [lo, hi]
+                    src(b, "charge_temp_c", st)
+        # Current limits of the battery management system that manages this bank.
+        bms = [st.form[1] for st in facts.get("managedBattery", []) if st.form[2] == b]
+        for rel, key in (("chargeCurrentLimit", "max_charge_a"), ("dischargeCurrentLimit", "max_discharge_a")):
+            for st in facts.get(rel, []):
+                if st.form[1] in bms:
+                    a = _measure(st.form[2], {"Ampere": 1.0})
+                    if a is None or a <= 0:
+                        sd.issues.append(_issue("error", f"{rel} needs a positive number of amperes", st.text, st.line))
+                    else:
+                        bat[key] = a
+                        src(b, key, st)
         eq["battery"] = bat
         for cc in eq["charge_controllers"]:
             if not any(t == b for t, _ in supplies.get(cc["id"], [])):
@@ -547,12 +572,15 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
     for group in ("charge_controllers", "inverters"):
         for item in eq[group]:
             if item["port"] is None:
-                sd.issues.append(_issue("warning", f"No HUB port for {item['id']}",
-                                        f"Add (hubPort {item['id']} N) so its data can be matched.",
-                                        None, sd.cite(item["id"], "class")))
+                sd.issues.append(_issue("info", f"No HUB port for {item['id']}",
+                                        f"Until (hubPort {item['id']} N) is added, the monitor matches it to the "
+                                        "only device of its kind that reports, and the System tab says which port "
+                                        "that is.", None, sd.cite(item["id"], "class")))
     if eq["battery_monitor"] and eq["battery_monitor"]["port"] is None:
         m = eq["battery_monitor"]["id"]
-        sd.issues.append(_issue("warning", f"No HUB port for {m}", f"Add (hubPort {m} N).", None, sd.cite(m, "class")))
+        sd.issues.append(_issue("info", f"No HUB port for {m}",
+                                f"Until (hubPort {m} N) is added, the monitor matches it to the only battery "
+                                "monitor that reports.", None, sd.cite(m, "class")))
     # One device per port.
     seen: Dict[int, str] = {}
     for d, (v, st) in ports.items():

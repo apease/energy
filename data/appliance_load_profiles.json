@@ -8,7 +8,8 @@
     "DL": "Daft Logic, 'Power Consumption of Typical Household Appliances', https://www.daftlogic.com/information-appliance-power-consumption.htm",
     "CW": "City Water, Light & Power, 'Appliance Energy Use Chart', 2017, https://www.cwlp.com/ConservationHome/ConservationInformation/ApplianceChart.aspx",
     "TR": "City of Thief River Falls, 'Appliance Use Chart', https://www.trfmn.gov/260/Appliance-Use-Chart",
-    "PS": "Penn State EGEE 102, '2.6 Common Appliance Power Ratings', https://courses.ems.psu.edu/egee102/book/export/html/2387"
+    "PS": "Penn State EGEE 102, '2.6 Common Appliance Power Ratings', https://courses.ems.psu.edu/egee102/book/export/html/2387",
+    "EST": "Estimates from typical nameplate ratings (USB chargers 5-25 W; cordless power-tool battery chargers about 60-350 W input), not from a measured source; refine with statePowerRange for a particular device"
   },
   "profile_types": {
     "CyclicMotorLoadProfile": "A motor or compressor that switches itself on and off to hold a temperature or pressure: a repeating square wave, with a start-up surge of 2 to 3 times running power lasting under a second.",
@@ -178,6 +179,12 @@
      "sources": ["BL"]},
     {"sumo_class": "ElectricVehicleCharger", "profile": "LongConstantBlockLoadProfile", "standby_w": null, "peak_w": null, "surge_ratio": 1.0, "activation_cost": 2.5, "duration_basis": "estimate",
      "states": [{"name": "charging", "w": [2000, 11000], "s": [1800, 43200]}],
-     "sources": ["SV", "DL"]}
+     "sources": ["SV", "DL"]},
+    {"sumo_class": "MobilePhoneCharger", "profile": "LongConstantBlockLoadProfile", "standby_w": [0, 0.5], "peak_w": null, "surge_ratio": 1.0, "activation_cost": 1.5, "duration_basis": "estimate",
+     "states": [{"name": "charging", "w": [5, 25], "s": [1800, 10800]}],
+     "sources": ["EST"]},
+    {"sumo_class": "BatteryCharger", "profile": "LongConstantBlockLoadProfile", "standby_w": [0, 2], "peak_w": null, "surge_ratio": 1.0, "activation_cost": 1.5, "duration_basis": "estimate",
+     "states": [{"name": "charging", "w": [60, 350], "s": [1200, 5400]}],
+     "sources": ["EST"]}
   ]
 }

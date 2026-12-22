@@ -48,7 +48,7 @@ LITHIUM_CHARGE_TEMP_C = (0.0, 45.0)
 
 CHEMISTRIES = list(CELL_LIMITS)
 INVERTER_MODELS = ["OutBackFXRInverter", "OutBackFXInverter", "OutBackRadianInverter"]
-CONTROLLER_MODELS = ["OutBackFLEXmax"]
+CONTROLLER_MODELS = ["OutBackFLEXmax", "OutBackMX60"]
 SHUNT_ROLES = ["inverter", "charge_controller", "battery", "dc_load", "none"]
 
 DEFAULT = {

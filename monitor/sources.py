@@ -165,8 +165,10 @@ class DemoSource(Source):
         cells, cap_ah = bat["cells_in_series"], float(bat.get("capacity_ah", 200))
         lithium = bat["chemistry"].startswith("Lithium")
         pv_rated = cfgmod.pv_rated_w(self.cfg) or 3000.0
-        inv_port = (eq.get("inverters") or [{"port": 0}])[0].get("port", 0)
-        cc_port = (eq.get("charge_controllers") or [{"port": 3}])[0].get("port", 3)
+        inv = (eq.get("inverters") or [{}])[0]
+        inv_port = inv.get("port") or 1                    # a device described with no port goes on the usual one
+        inv_type = "2" if inv.get("model") == "OutBackFXInverter" else "5"   # FX/VFX records, or FXR
+        cc_port = (eq.get("charge_controllers") or [{}])[0].get("port") or 3
         mon = eq.get("battery_monitor")
         roles = (mon or {}).get("shunts") or {}
         gen_rated = float((eq.get("generator") or {}).get("rated_w", 0) or 0)
@@ -209,10 +211,10 @@ class DemoSource(Source):
             if gen_on:
                 buy = int(round((w_ac + charger_w) / v_ac))
                 chg = int(round(charger_w / v_ac))
-                f = ["%02d" % inv_port, "5", "00", f"{min(chg, 99):02d}", f"{min(buy, 99):02d}", "120",
+                f = ["%02d" % inv_port, inv_type, "00", f"{min(chg, 99):02d}", f"{min(buy, 99):02d}", "120",
                      f"{v_ac:03d}", "00", "03", "000", "02"]
             else:
-                f = ["%02d" % inv_port, "5", f"{min(99, int(round(w_ac / v_ac))):02d}", "00", "00", "000",
+                f = ["%02d" % inv_port, inv_type, f"{min(99, int(round(w_ac / v_ac))):02d}", "00", "00", "000",
                      f"{v_ac:03d}", "00", "02", "000", "00"]
             warn = 32 if 16.0 <= hour < 16.05 else 0
             f += [f"{int(round(vb * 10)) % 1000:03d}", "000", f"{warn:03d}"]
@@ -233,7 +235,7 @@ class DemoSource(Source):
                         shunt[name] = batt_a
                 status = sum(bit for n, bit in (("A", 8), ("B", 16), ("C", 32)) if shunt[n] < 0)
                 enable = "".join("0" if roles.get(n, "none") != "none" else "1" for n in "ABC")
-                mf = ["%02d" % mon.get("port", 2), "4"] + [f"{min(9999, int(round(abs(shunt[n]) * 10))):04d}" for n in "ABC"]
+                mf = ["%02d" % (mon.get("port") or 2), "4"] + [f"{min(9999, int(round(abs(shunt[n]) * 10))):04d}" for n in "ABC"]
                 mf += ["07", f"{int(min(soc, 100)):05d}", f"{int(round(vb * 10)) % 1000:03d}",
                        f"{int(round(soc)):03d}", enable, f"{status:02d}", "35"]
                 self.store.add(t, _ck(mf))

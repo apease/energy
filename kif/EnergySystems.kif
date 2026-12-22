@@ -1865,6 +1865,19 @@ through Modbus/TCP SunSpec registers, logs it to an SD card, and includes an
 of &%MPPTChargeControllers (FLEXmax 60, 80, 100 and FM80 Extreme).")
 (termFormat EnglishWrittenLanguage OutBackFLEXmax "FLEXmax")
 
+(subclass OutBackMX60 MPPTChargeController)
+(manufacturer OutBackMX60 OutBackPower)
+(documentation OutBackMX60 EnglishWrittenLanguage "The OutBack MX60, the
+&%MPPTChargeController that preceded the &%OutBackFLEXmax: 60 amps of output,
+and at most 150 volts open circuit from its &%PhotovoltaicArray (it stops
+charging at 141 volts).  The MATE3 reports it with the same record as a
+FLEXmax.")
+(termFormat EnglishWrittenLanguage OutBackMX60 "MX60")
+
+(=>
+  (instance ?CC OutBackMX60)
+  (maximumArrayVoltage ?CC (MeasureFn 150 Volt)))
+
 (subclass OutBackFLEXnetDC BatteryMonitor)
 (manufacturer OutBackFLEXnetDC OutBackPower)
 (documentation OutBackFLEXnetDC EnglishWrittenLanguage "The OutBack FLEXnet DC

@@ -50,7 +50,9 @@ def summarize(fr: Frame, cfg: Dict, dc_fit: Optional[Tuple[float, float]]) -> Di
             sell += leg["sell_a"] * leg["ac_in_v"]
             load_ac += max(0.0, leg["inv_a"] + leg["buy_a"] - leg["chg_a"]) * leg["ac_out_v"]
             inverting_only = inverting_only and leg["buy_a"] == 0 and leg["chg_a"] == 0 and leg["sell_a"] == 0
-        source = d["input"] or (by_port.get(d["port"]) or {}).get("ac_input", "grid")
+        # A description with no HUB port for its one inverter still says where its AC comes from.
+        described = by_port.get(d["port"]) or (eq["inverters"][0] if len(eq.get("inverters") or []) == 1 else {})
+        source = d["input"] or described.get("ac_input", "grid")
     out.update({"ac_input_w": ac_in if invs else None, "ac_source": source,
                 "charger_w": chg if invs else None, "sell_w": sell if invs else None})
 
@@ -100,6 +102,7 @@ class Store:
         self.records = 0
         self.last_wall = 0.0
         self.source_name = ""
+        self.listeners = []          # called with each per-sample summary (e.g. History.add)
 
     def add(self, t: float, fields: List[str]) -> None:
         if not lmate3.checksum_ok(fields):
@@ -124,7 +127,10 @@ class Store:
 
     def _finish(self, fr: Frame) -> None:
         self.frames.append(fr)
-        self.summaries.append(summarize(fr, self.cfg, self.dc_fit))
+        summary = summarize(fr, self.cfg, self.dc_fit)
+        self.summaries.append(summary)
+        for listener in self.listeners:
+            listener(summary)
         cutoff = fr.t - self.keep_s
         while self.frames and self.frames[0].t < cutoff:
             self.frames.popleft()

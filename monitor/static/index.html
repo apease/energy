@@ -14,6 +14,7 @@
   </div>
   <nav class="tabs" role="tablist">
     <button role="tab" aria-selected="true" data-tab="system">System</button>
+    <button role="tab" aria-selected="false" data-tab="history">History</button>
     <button role="tab" aria-selected="false" data-tab="dash">Details</button>
     <button role="tab" aria-selected="false" data-tab="statements">Site statements</button>
     <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
@@ -46,6 +47,36 @@
     <ul id="conflicts" class="alerts"></ul>
     <details id="issues-box"><summary id="issues-sum">Problems in the statements</summary><ul id="issues" class="alerts small"></ul></details>
     <details id="unused-box"><summary id="unused-sum">Statements the monitor does not use</summary><ul id="unused" class="plain small"></ul></details>
+  </section>
+</main>
+
+<main id="history" class="tab-panel" hidden>
+  <section class="panel">
+    <div class="panel-head">
+      <div class="range" role="group" aria-label="Period">
+        <button data-period="day" aria-pressed="true">Day</button><button data-period="week">Week</button>
+        <button data-period="month">Month</button><button data-period="year">Year</button>
+      </div>
+      <div class="pager">
+        <button id="h-prev" aria-label="Previous period">‹</button>
+        <h2 id="h-label" class="h-label">–</h2>
+        <button id="h-next" aria-label="Next period">›</button>
+      </div>
+    </div>
+    <p class="banner small" id="h-sim" hidden></p>
+    <section class="strip" aria-label="Totals for the period">
+      <div class="stat"><div class="k">Generation</div><div class="v" id="h-gen">–</div><div class="d" id="h-gen-d">–</div></div>
+      <div class="stat"><div class="k"><i style="background:var(--s1)"></i>Consumption</div><div class="v" id="h-load">–</div><div class="d" id="h-load-d">–</div></div>
+      <div class="stat"><div class="k"><i style="background:var(--s4)"></i>Battery</div><div class="v" id="h-bat">–</div><div class="d" id="h-bat-d">–</div></div>
+      <div class="stat"><div class="k">Solar share</div><div class="v" id="h-share">–</div><div class="d">of the energy generated</div></div>
+    </section>
+    <h3 class="sub">Energy</h3>
+    <div class="legend" id="h-legend"></div>
+    <div class="chart" id="h-energy"></div>
+    <h3 class="sub">State of charge</h3>
+    <div class="chart short" id="h-soc"></div>
+    <p class="muted small">The line is the average state of charge; the shaded band runs from its lowest to its highest in each interval.</p>
+    <details><summary>Table view</summary><div id="h-table" class="table-wrap"></div></details>
   </section>
 </main>
 
@@ -182,5 +213,6 @@
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
 <script src="/app.js"></script>
 <script src="/system.js"></script>
+<script src="/history.js"></script>
 </body>
 </html>

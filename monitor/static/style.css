@@ -173,3 +173,8 @@ ul.plain { list-style: none; padding-left: 0; font-family: ui-monospace, monospa
           border-radius: 8px; padding: 10px 14px; margin: 0 0 12px; }
 #kif-msg.err { color: var(--critical); }
 .alerts li .cites li { display: list-item; padding: 0; border: none; border-radius: 0; }
+.dicon path { fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pager { display: flex; align-items: center; gap: 8px; }
+.h-label { margin: 0; min-width: 210px; text-align: center; font-variant-numeric: tabular-nums; }
+.hbar { shape-rendering: crispEdges; }
+.socband { fill: var(--s4); opacity: .18; }

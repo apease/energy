@@ -30,7 +30,8 @@
 ;; Pease, A., (2011). Ontology: A Practical Guide. Articulate Software Press,
 ;; Angwin, CA. ISBN 978-1-889455-10-5.
 ;;
-;; Requires: EnergySystems.kif (section 10) and HouseholdAppliances.kif.
+;; Requires: EnergySystems.kif (section 10), HouseholdAppliances.kif and
+;;   Cellular&TelephoneArchitecture.kif (MobilePhoneCharger).
 ;;
 ;; Written with the help of a Frontier model LLM.
 ;; ===========================================================================
@@ -290,3 +291,13 @@
 ;; ElectricVehicleCharger: sources SV, DL
 (typicalLoadProfile ElectricVehicleCharger LongConstantBlockLoadProfile)
 (typicalRunningPowerRange ElectricVehicleCharger 2000 11000)
+
+;; MobilePhoneCharger: sources EST
+(typicalLoadProfile MobilePhoneCharger LongConstantBlockLoadProfile)
+(typicalRunningPowerRange MobilePhoneCharger 5 25)
+(typicalStandbyPowerRange MobilePhoneCharger 0 0.5)
+
+;; BatteryCharger: sources EST
+(typicalLoadProfile BatteryCharger LongConstantBlockLoadProfile)
+(typicalRunningPowerRange BatteryCharger 60 350)
+(typicalStandbyPowerRange BatteryCharger 0 2)

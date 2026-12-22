@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import config as cfgmod
 from .analysis import Analyzer
+from .history import History
 from .server import App, load_site, serve
 from .sources import DemoSource, ReplaySource, UDPSource
 from .store import Store
@@ -36,6 +37,8 @@ def main(argv=None) -> int:
                     help="with --demo, simulate the system of this JSON configuration instead of the "
                          "monitor's own, e.g. to see the checks catch a wrong site description")
     ap.add_argument("--capture", type=Path, help="with --udp, also append the stream to this file")
+    ap.add_argument("--history", type=Path, help="SQLite file for the long-term history (default: the JSON "
+                    "file's \"history\" key, else history.sqlite next to it; a demo uses demo_history.sqlite)")
     ap.add_argument("--speed", type=float, default=30.0, help="replay/demo speed-up (default 30)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
@@ -48,6 +51,14 @@ def main(argv=None) -> int:
     if kif_path is None and site is not None:
         kif_path = args.config.parent / json.loads(args.config.read_text())["site_kif"]
     store = Store(cfg)
+    raw = json.loads(args.config.read_text())
+    demo = not (args.udp or args.replay)
+    hist_path = args.history or (args.config.parent / raw["history"] if raw.get("history") and not demo
+                                 else args.config.parent / ("demo_history.sqlite" if demo else "history.sqlite"))
+    history = History(hist_path)
+    store.listeners.append(history.add)
+    if demo:
+        history.backfill_demo_on_first_sample(cfgmod.load(args.demo_truth) if args.demo_truth else cfg)
     analyzer = Analyzer(store, cfg, args.window_h, args.analysis_interval, base_dir=args.config.parent)
     if args.udp:
         source = UDPSource(store, args.udp, capture=args.capture)
@@ -57,13 +68,15 @@ def main(argv=None) -> int:
         source = DemoSource(store, cfgmod.load(args.demo_truth) if args.demo_truth else cfg, args.speed)
     source.start()
     analyzer.start()
-    app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path)
+    app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path, history)
     httpd = serve(app, args.host, args.port)
     print(f"OutBack monitor for {cfg['site']}: http://{args.host}:{args.port}/  (source: {source.name})")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        history.flush()
     return 0
 
 

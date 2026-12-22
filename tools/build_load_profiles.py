@@ -48,7 +48,8 @@ HEADER = """\
 ;; Pease, A., (2011). Ontology: A Practical Guide. Articulate Software Press,
 ;; Angwin, CA. ISBN 978-1-889455-10-5.
 ;;
-;; Requires: EnergySystems.kif (section 10) and HouseholdAppliances.kif.
+;; Requires: EnergySystems.kif (section 10), HouseholdAppliances.kif and
+;;   Cellular&TelephoneArchitecture.kif (MobilePhoneCharger).
 ;;
 ;; Written with the help of a Frontier model LLM.
 ;; ===========================================================================

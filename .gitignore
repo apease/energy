@@ -1,4 +1,6 @@
 # OutBack manuals and app notes are copyrighted; keep them local
 sources/*.pdf
+mySystem/*
 __pycache__/
 sources/*.xlsx
+*.sqlite

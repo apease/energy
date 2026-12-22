@@ -25,11 +25,38 @@ Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the l
 The first tab shows:
 
 - **A summary strip**: solar, battery, loads and generator or grid, now and since midnight, and whether the configuration is consistent with the data.
-- **The system diagram**: every array, charge controller, battery bank, FLEXnet DC, inverter, AC source and the loads, drawn from the site description.
+- **The system diagram**: every array, charge controller, battery bank, FLEXnet DC, inverter, AC source and the loads, drawn from the site description. Each is shown with a simple line drawing of its kind (panel, controller, battery, monitor, inverter, generator, grid tower, house), after the style of OutBack's OPTICS RE.
   - Each box gives the live values from its own MATE3 record, its HUB port, and its status in words and color: OK, Warning, Fault, *Check description* (a conflict) or No data.
   - Links carry the power between parts. Their width grows with the power, and their dashes move the way it flows; with reduced motion set, they stand still.
   - Dashed grey lines show the HUB network, labelled with ports.
 - **Configuration checks**: the conflicts between the description and the data stream (below), problems in the statements themselves, and the statements the monitor does not use.
+
+## The History tab
+
+The History tab shows energy and state of charge over a chosen **day, week, month or year**. The ‹ › buttons step between periods.
+
+- **Totals for the period:** generation (solar plus generator or grid), consumption, energy into and out of the battery, and solar's share of what was generated.
+- **Energy chart:** one pair of bars per hour (day), per day (week, month) or per month (year). The first bar of each pair is generation, stacked by source; the second is consumption.
+- **State-of-charge chart:** a separate chart, so it has its own axis. The line is the average and the shaded band runs from the lowest to the highest in each interval.
+- **Table view:** every interval as numbers, with how much of it had data.
+
+The history is kept in a SQLite file:
+- **Where:** the JSON file's `"history"` key names it, or `--history FILE`; by default it is `history.sqlite` next to the configuration.
+- **What:** 5-minute buckets of energy (Wh) and state of charge, filled from the data stream as it arrives.
+- **Gaps:** a gap in the data counts as no energy, not as the last reading carried on.
+- **Old logs:** replaying SD-card logs with `--replay` fills in their period; a bucket written twice is replaced, not doubled.
+
+The demo writes its own `demo_history.sqlite` with 400 simulated days, so the charts have something to show. The page says when a period includes simulated data. `*.sqlite` files are ignored by git.
+
+## Keeping your own system private
+
+Put your own `site.json`, `site.kif` and history in a directory that `.gitignore` excludes (this repository ignores `mySystem/`), and run:
+
+```bash
+python -m monitor --config mySystem/site.json --udp
+```
+
+A device described without a `hubPort` is matched to the only device of its kind the MATE3 reports. The System tab then says "HUB n (matched)", and the configuration checks suggest the `hubPort` statement to add.
 
 ## Describing the site in SUO-KIF
 
@@ -59,6 +86,8 @@ Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or
 - **Save and apply** writes the file and switches the monitor to it.
 
 The description replaces the JSON equipment and loads. The JSON file still holds the alert thresholds and the calibration. Each value keeps the statement it came from.
+
+Batteries can also carry `maximumCellVoltage`, `minimumCellVoltage` and `chargingTemperatureRange`, and a `BatteryManagementSystem` that manages the bank can carry `chargeCurrentLimit` and `dischargeCurrentLimit`. The alerts use these limits: voltage per cell, charging outside the temperature range, and current near or above the BMS's limits.
 
 Before applying, the statements are checked among themselves:
 - syntax;

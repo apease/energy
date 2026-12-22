@@ -19,7 +19,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 MODEL_OF_RECORD = {"FX": "OutBackFXInverter", "FXR": "OutBackFXRInverter", "Radian": "OutBackRadianInverter"}
-CLASS_OF_KIND = {"charge_controller": "OutBackFLEXmax", "battery_monitor": "OutBackFLEXnetDC"}
+# A type-3 record comes from a FLEXmax or an MX60 alike, so it shows only an MPPT controller.
+CLASS_OF_KIND = {"charge_controller": "MPPTChargeController", "battery_monitor": "OutBackFLEXnetDC"}
 KIND_NAME = {"inverter": "an inverter", "charge_controller": "a charge controller",
              "battery_monitor": "a FLEXnet DC battery monitor"}
 #: Seconds of data needed before a missing device counts as missing.
@@ -112,21 +113,27 @@ def check(cfg: Dict, store, sd=None) -> List[Dict]:
                           f"{d.get('model')} record ({MODEL_OF_RECORD.get(d.get('model'))}).",
                           f"(reportsOnHubPort MATE3 {port} {MODEL_OF_RECORD.get(d.get('model'))})",
                           cite(dev, "class", "port"), device=dev))
+    # A device described with no port, or on the wrong one: the remaining checks
+    # read the one undescribed device of its kind, when there is exactly one.
+    assigned = assign_ports(eq, seen_ports)
+    stand_in = {i: p for i, p in assigned.items() if p != _declared_port(eq, i)}
+    taken = {p: i for i, p in stand_in.items()}
     for port, d in sorted(seen_ports.items()):
-        if port not in declared:
-            out.append(_c(f"port{port}:undeclared", f"Undescribed device on HUB port {port}",
-                          f"The MATE3 reports {KIND_NAME.get(d['kind'], d['kind'])} on port {port}, which the "
-                          "description does not mention.  Add it, or correct the port of the device meant.",
-                          f"(reportsOnHubPort MATE3 {port} {_record_class(d)})", [], severity="warning"))
-    # A device declared on the wrong port: when exactly one declared device of a
-    # kind is missing and exactly one undescribed device of that kind reports,
-    # the remaining checks read that one (and say so).
-    stand_in: Dict[str, int] = {}
-    for kind, group in (("charge_controller", "charge_controllers"), ("inverter", "inverters")):
-        missing = [i for i in eq.get(group) or [] if seen_ports.get(i.get("port"), {}).get("kind") != kind]
-        extra = [p for p, d in seen_ports.items() if d["kind"] == kind and p not in declared]
-        if len(missing) == 1 and len(extra) == 1:
-            stand_in[missing[0]["id"]] = extra[0]
+        if port in declared:
+            continue
+        dev = taken.get(port)
+        if dev and _declared_port(eq, dev) is None:
+            out.append(_c(f"{dev}:port", f"{dev} has no HUB port in the description",
+                          f"The MATE3 reports {KIND_NAME.get(d['kind'], d['kind'])} on port {port}, the only one of "
+                          f"its kind, so the monitor takes it to be {dev}.  Add (hubPort {dev} {port}) to the "
+                          "description to make this certain.",
+                          f"(reportsOnHubPort MATE3 {port} {_record_class(d)})", cite(dev, "class"),
+                          severity="info", device=dev))
+            continue
+        out.append(_c(f"port{port}:undeclared", f"Undescribed device on HUB port {port}",
+                      f"The MATE3 reports {KIND_NAME.get(d['kind'], d['kind'])} on port {port}, which the "
+                      "description does not mention.  Add it, or correct the port of the device meant.",
+                      f"(reportsOnHubPort MATE3 {port} {_record_class(d)})", [], severity="warning"))
     def port_for(item: Dict) -> Optional[int]:
         return stand_in.get(item["id"], item.get("port"))
     def assumed(item: Dict) -> str:
@@ -296,6 +303,49 @@ def check(cfg: Dict, store, sd=None) -> List[Dict]:
                                       "wrong way round.", f"shunt {ch} {max(pos):+.1f} A",
                                       cite(mon["id"], f"shunt_{ch}"), device=mon["id"]))
     return out
+
+
+def _declared_port(eq: Dict, dev: str) -> Optional[int]:
+    for group in ("inverters", "charge_controllers"):
+        for item in eq.get(group) or []:
+            if item["id"] == dev:
+                return item.get("port")
+    mon = eq.get("battery_monitor")
+    if mon and mon["id"] == dev:
+        return mon.get("port")
+    return None
+
+
+def assign_ports(eq: Dict, seen_ports: Dict[int, Dict]) -> Dict[str, int]:
+    """The HUB port whose records belong to each described device: its own port
+    when the right kind of device reports there; otherwise, when exactly one
+    described device of a kind is unmatched and exactly one device of that kind
+    reports on a port no description claims, that port."""
+    out: Dict[str, int] = {}
+    groups = [("inverter", eq.get("inverters") or []), ("charge_controller", eq.get("charge_controllers") or []),
+              ("battery_monitor", [eq["battery_monitor"]] if eq.get("battery_monitor") else [])]
+    claimed = {i.get("port") for _, items in groups for i in items if i.get("port") is not None}
+    for kind, items in groups:
+        unmatched = []
+        for i in items:
+            p = i.get("port")
+            if p is not None and seen_ports.get(p, {}).get("kind") == kind:
+                out[i["id"]] = p
+            else:
+                unmatched.append(i)
+        free = [p for p, d in seen_ports.items() if d["kind"] == kind and p not in claimed]
+        if len(unmatched) == 1 and len(free) == 1:
+            out[unmatched[0]["id"]] = free[0]
+    return out
+
+
+def resolved_ports(cfg: Dict, store) -> Dict[str, int]:
+    """assign_ports over the devices that have reported in the last WINDOW_S seconds."""
+    with store.lock:
+        now = store.current.t if store.current else None
+        seen = {port: d for (kind, port), d in store.latest.items()
+                if now is not None and now - store.latest_t[(kind, port)] <= WINDOW_S}
+    return assign_ports(cfg["equipment"], seen)
 
 
 def _record_class(d: Dict) -> str:

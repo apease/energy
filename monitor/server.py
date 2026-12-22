@@ -74,9 +74,10 @@ def energy_today(store: Store) -> Dict:
 class App:
     def __init__(self, cfg: Dict, cfg_path: Path, store: Store, analyzer: Analyzer, source,
                  site: Optional[sitekif.SiteDescription] = None, site_notes: Optional[List[Dict]] = None,
-                 kif_path: Optional[Path] = None):
+                 kif_path: Optional[Path] = None, history=None):
         self.cfg, self.cfg_path, self.store, self.analyzer, self.source = cfg, cfg_path, store, analyzer, source
         self.site, self.site_notes, self.kif_path = site, site_notes or [], kif_path
+        self.history = history
         self.log = alertmod.AlertLog()
         self.profile_list = sorted(lprofiles.load_profiles().values(), key=lambda p: p.sumo_class)
         self._checked = (0.0, [])
@@ -154,6 +155,8 @@ class App:
                 "alerts": active, "alert_history": self.log.history[:50],
                 "equipment": self.cfg["equipment"], "loads": self.cfg["loads"],
                 "conflicts": conflicts, "site_description": self.site_report(), "energy_today": self.energy(),
+                "ports": sitecheck.resolved_ports(self.cfg, self.store),
+                "classes": self.site.classes if self.site else {},
                 "limits": {"pv_rated_w": cfgmod.pv_rated_w(self.cfg),
                            "battery_kwh": float(self.cfg["equipment"]["battery"].get("capacity_ah", 0))
                            * float(self.cfg["equipment"]["battery"].get("nominal_v", 0)) / 1000}}
@@ -203,6 +206,15 @@ def make_handler(app: App):
                                    "inverter_models": cfgmod.INVERTER_MODELS,
                                    "controller_models": cfgmod.CONTROLLER_MODELS,
                                    "shunt_roles": cfgmod.SHUNT_ROLES})
+            if url.path == "/api/energy":
+                if app.history is None:
+                    return self._json({"error": "no history file"}, 404)
+                period = q.get("period", ["day"])[0]
+                end = float(q["end"][0]) if q.get("end") else None
+                try:
+                    return self._json(app.history.query(period, end))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
             if url.path == "/api/site-kif":
                 text = app.kif_path.read_text() if app.kif_path and app.kif_path.exists() else ""
                 return self._json({"path": str(app.kif_path) if app.kif_path else None, "text": text,
