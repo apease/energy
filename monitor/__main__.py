@@ -11,12 +11,13 @@ Then open http://localhost:8080/ (or the --port given).
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from . import config as cfgmod
 from .analysis import Analyzer
-from .server import App, serve
+from .server import App, load_site, serve
 from .sources import DemoSource, ReplaySource, UDPSource
 from .store import Store
 
@@ -25,10 +26,15 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="monitor", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", type=Path, required=True, help="site configuration JSON")
+    ap.add_argument("--site-kif", type=Path, help="SUO-KIF description of the site's equipment and loads, "
+                    "used in place of the JSON equipment list (default: the JSON file's \"site_kif\" key)")
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--udp", type=int, nargs="?", const=57027, metavar="PORT")
     src.add_argument("--replay", type=Path, nargs="+", metavar="FILE")
     src.add_argument("--demo", action="store_true")
+    ap.add_argument("--demo-truth", type=Path, metavar="JSON",
+                    help="with --demo, simulate the system of this JSON configuration instead of the "
+                         "monitor's own, e.g. to see the checks catch a wrong site description")
     ap.add_argument("--capture", type=Path, help="with --udp, also append the stream to this file")
     ap.add_argument("--speed", type=float, default=30.0, help="replay/demo speed-up (default 30)")
     ap.add_argument("--host", default="127.0.0.1")
@@ -37,7 +43,10 @@ def main(argv=None) -> int:
     ap.add_argument("--analysis-interval", type=float, default=15.0, help="seconds between recognitions")
     args = ap.parse_args(argv)
 
-    cfg = cfgmod.load(args.config)
+    cfg, site, notes = load_site(args.config, args.site_kif)
+    kif_path = args.site_kif
+    if kif_path is None and site is not None:
+        kif_path = args.config.parent / json.loads(args.config.read_text())["site_kif"]
     store = Store(cfg)
     analyzer = Analyzer(store, cfg, args.window_h, args.analysis_interval, base_dir=args.config.parent)
     if args.udp:
@@ -45,10 +54,10 @@ def main(argv=None) -> int:
     elif args.replay:
         source = ReplaySource(store, args.replay, args.speed)
     else:
-        source = DemoSource(store, cfg, args.speed)
+        source = DemoSource(store, cfgmod.load(args.demo_truth) if args.demo_truth else cfg, args.speed)
     source.start()
     analyzer.start()
-    app = App(cfg, args.config, store, analyzer, source)
+    app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path)
     httpd = serve(app, args.host, args.port)
     print(f"OutBack monitor for {cfg['site']}: http://{args.host}:{args.port}/  (source: {source.name})")
     try:

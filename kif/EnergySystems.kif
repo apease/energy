@@ -2969,3 +2969,230 @@ drawing from 2 to 11 kilowatts for hours at a time.")
         (instrument ?R ?D)
         (instance ?W WaterSolution)
         (patient ?R ?W)))))
+
+;; ===========================================================================
+;; 11. Site descriptions
+;;
+;; The terms a user needs to describe their own system in SUO-KIF: which
+;; devices it has, on which port of the OutBack HUB each is plugged in, how
+;; they are wired, and their ratings.  The monitor (monitor/sitekif.py) reads
+;; such a description, uses it in place of the JSON equipment list, and
+;; checks it against what the MATE3 data stream reports.  The observations it
+;; checks against are stated with reportsOnHubPort and measure, so a conflict
+;; between a description and the data stream is a contradiction under the
+;; axioms below.
+;; ===========================================================================
+
+(instance hubPort BinaryPredicate)
+(instance hubPort SingleValuedRelation)
+(domain hubPort 1 ElectricDevice)
+(domain hubPort 2 PositiveInteger)
+(documentation hubPort EnglishWrittenLanguage "(&%hubPort ?DEVICE ?N) means that
+the network cable of the &%ElectricDevice ?DEVICE is plugged into port ?N of
+the OutBack HUB communications manager of its system, so that the
+&%OutBackMATE3 reports it as the device on port ?N.  A device plugged directly
+into the &%OutBackMATE3, with no HUB, is on port 0 in the MATE3 data stream;
+describe it with no &%hubPort statement.")
+(termFormat EnglishWrittenLanguage hubPort "HUB port")
+(format EnglishWrittenLanguage hubPort "%1 is %n plugged into HUB port %2")
+
+;; An OutBack HUB10.3 has ten device ports.
+(=>
+  (hubPort ?DEVICE ?N)
+  (and
+    (greaterThanOrEqualTo ?N 1)
+    (lessThanOrEqualTo ?N 10)))
+
+;; One device per port in a system.
+(=>
+  (and
+    (hubPort ?D1 ?N)
+    (hubPort ?D2 ?N)
+    (systemPart ?D1 ?SYSTEM)
+    (systemPart ?D2 ?SYSTEM))
+  (equal ?D1 ?D2))
+
+(instance reportsOnHubPort TernaryPredicate)
+(domain reportsOnHubPort 1 PowerSystemController)
+(domain reportsOnHubPort 2 NonnegativeInteger)
+(domainSubclass reportsOnHubPort 3 ElectricDevice)
+(documentation reportsOnHubPort EnglishWrittenLanguage "(&%reportsOnHubPort
+?CONTROLLER ?N ?CLASS) means that the system controller ?CONTROLLER, such as
+an &%OutBackMATE3, reports in its data stream a device of the class ?CLASS on
+HUB port ?N.  The class comes from the record's device type: an
+&%OutBackFXInverter, &%OutBackFXRInverter, &%OutBackRadianInverter,
+&%OutBackFLEXmax or &%OutBackFLEXnetDC.")
+(termFormat EnglishWrittenLanguage reportsOnHubPort "reports on HUB port")
+(format EnglishWrittenLanguage reportsOnHubPort "%1 %n reports a %3 on HUB port %2")
+
+;; What the MATE3 reports on a port is what is plugged into it.
+(=>
+  (and
+    (reportsOnHubPort ?CONTROLLER ?N ?CLASS)
+    (systemPart ?CONTROLLER ?SYSTEM)
+    (systemPart ?DEVICE ?SYSTEM)
+    (hubPort ?DEVICE ?N))
+  (instance ?DEVICE ?CLASS))
+
+;; The record types of the MATE3 data stream tell these apart, so a device
+;; described as one and reported as another is a contradiction.
+(disjoint OutBackFXInverter OutBackFXRInverter)
+(disjoint OutBackFXInverter OutBackRadianInverter)
+(disjoint OutBackFXRInverter OutBackRadianInverter)
+(disjoint InverterCharger SolarChargeController)
+(disjoint InverterCharger BatteryMonitor)
+(disjoint SolarChargeController BatteryMonitor)
+
+(instance ratedContinuousPower BinaryPredicate)
+(instance ratedContinuousPower SingleValuedRelation)
+(domain ratedContinuousPower 1 ElectricDevice)
+(domain ratedContinuousPower 2 PhysicalQuantity)
+(documentation ratedContinuousPower EnglishWrittenLanguage "(&%ratedContinuousPower
+?DEVICE ?POWER) means that ?DEVICE is rated to deliver (a source, such as a
+&%PowerInverter, &%EngineGenerator or &%PhotovoltaicArray) or to draw (a load)
+the power ?POWER continuously, for example (&%MeasureFn 3000 &%Watt).  For a
+&%PhotovoltaicArray it is the sum of its panels' ratings at standard test
+conditions.")
+(termFormat EnglishWrittenLanguage ratedContinuousPower "rated continuous power")
+(format EnglishWrittenLanguage ratedContinuousPower "the rated continuous power of %1 is %n %2")
+
+(instance nominalVoltage BinaryPredicate)
+(instance nominalVoltage SingleValuedRelation)
+(domain nominalVoltage 1 ElectricDevice)
+(domain nominalVoltage 2 PhysicalQuantity)
+(documentation nominalVoltage EnglishWrittenLanguage "(&%nominalVoltage ?DEVICE
+?VOLTAGE) means that ?VOLTAGE, such as (&%MeasureFn 48 &%Volt), is the voltage
+?DEVICE is named for: the nominal voltage of a &%Battery bank and of the DC
+system it sets.")
+(termFormat EnglishWrittenLanguage nominalVoltage "nominal voltage")
+(format EnglishWrittenLanguage nominalVoltage "the nominal voltage of %1 is %n %2")
+
+;; A battery's terminal voltage stays within a band around its nominal
+;; voltage: a 48 V bank reads between 33.6 and 67.2 V whatever its
+;; chemistry and charge stage.  A reading outside the band means the bank is
+;; not the one described.
+(=>
+  (and
+    (instance ?B Battery)
+    (nominalVoltage ?B (MeasureFn ?NOMINAL Volt))
+    (measure ?B (MeasureFn ?V Volt)))
+  (and
+    (greaterThan ?V (MultiplicationFn 0.7 ?NOMINAL))
+    (lessThan ?V (MultiplicationFn 1.4 ?NOMINAL))))
+
+(instance cellsInSeries BinaryPredicate)
+(instance cellsInSeries SingleValuedRelation)
+(domain cellsInSeries 1 Battery)
+(domain cellsInSeries 2 PositiveInteger)
+(documentation cellsInSeries EnglishWrittenLanguage "(&%cellsInSeries ?BATTERY
+?N) means that the &%Battery bank ?BATTERY has ?N &%BatteryCells in series,
+for example 16 for a 48 V &%LithiumIronPhosphateBattery or 24 for a 48 V
+&%LeadAcidBattery.  Per-cell voltage limits times ?N give the bank's limits.")
+(termFormat EnglishWrittenLanguage cellsInSeries "cells in series")
+(format EnglishWrittenLanguage cellsInSeries "%1 %n has %2 cells in series")
+
+(instance panelCount BinaryPredicate)
+(instance panelCount SingleValuedRelation)
+(domain panelCount 1 PhotovoltaicArray)
+(domain panelCount 2 PositiveInteger)
+(documentation panelCount EnglishWrittenLanguage "(&%panelCount ?ARRAY ?N) means
+that the &%PhotovoltaicArray ?ARRAY is made of ?N &%SolarPanels.")
+(termFormat EnglishWrittenLanguage panelCount "panel count")
+(format EnglishWrittenLanguage panelCount "%1 %n has %2 panels")
+
+(instance panelRatedPower BinaryPredicate)
+(instance panelRatedPower SingleValuedRelation)
+(domain panelRatedPower 1 PhotovoltaicArray)
+(domain panelRatedPower 2 PhysicalQuantity)
+(documentation panelRatedPower EnglishWrittenLanguage "(&%panelRatedPower ?ARRAY
+?POWER) means that each &%SolarPanel of the &%PhotovoltaicArray ?ARRAY is
+rated at ?POWER, such as (&%MeasureFn 400 &%Watt), at standard test
+conditions.")
+(termFormat EnglishWrittenLanguage panelRatedPower "panel rated power")
+(format EnglishWrittenLanguage panelRatedPower "each panel of %1 is %n rated at %2")
+
+;; An array's rating is its panels' ratings added up.
+(=>
+  (and
+    (panelCount ?ARRAY ?N)
+    (panelRatedPower ?ARRAY (MeasureFn ?W Watt)))
+  (ratedContinuousPower ?ARRAY (MeasureFn (MultiplicationFn ?N ?W) Watt)))
+
+(instance suppliesPowerTo BinaryPredicate)
+(domain suppliesPowerTo 1 ElectricDevice)
+(domain suppliesPowerTo 2 ElectricDevice)
+(documentation suppliesPowerTo EnglishWrittenLanguage "(&%suppliesPowerTo ?FROM
+?TO) means that ?FROM is wired to deliver electric power to ?TO: a
+&%PhotovoltaicArray to its &%SolarChargeController, a charge controller to
+the &%Battery bank it charges, a battery bank to an &%InverterCharger.  It
+describes the wiring, not a flow at a given time.")
+(termFormat EnglishWrittenLanguage suppliesPowerTo "supplies power to")
+(format EnglishWrittenLanguage suppliesPowerTo "%1 %n supplies power to %2")
+(relatedInternalConcept suppliesPowerTo connectedEngineeringComponents)
+
+(=>
+  (and
+    (suppliesPowerTo ?ARRAY ?CC)
+    (instance ?ARRAY PhotovoltaicArray))
+  (instance ?CC Charger))
+
+(instance monitoredBattery BinaryPredicate)
+(domain monitoredBattery 1 BatteryMonitor)
+(domain monitoredBattery 2 Battery)
+(documentation monitoredBattery EnglishWrittenLanguage "(&%monitoredBattery
+?MONITOR ?BATTERY) means that the &%BatteryMonitor ?MONITOR, such as an
+&%OutBackFLEXnetDC, measures the voltage, current and state of charge of the
+&%Battery bank ?BATTERY.")
+(termFormat EnglishWrittenLanguage monitoredBattery "monitored battery")
+(format EnglishWrittenLanguage monitoredBattery "%1 %n monitors %2")
+
+(instance shuntChannelMeasures TernaryPredicate)
+(domain shuntChannelMeasures 1 BatteryMonitor)
+(domain shuntChannelMeasures 2 SymbolicString)
+(domain shuntChannelMeasures 3 ElectricDevice)
+(documentation shuntChannelMeasures EnglishWrittenLanguage "(&%shuntChannelMeasures
+?MONITOR ?CHANNEL ?DEVICE) means that the &%CurrentShunt on channel ?CHANNEL
+(\"A\", \"B\" or \"C\" on an &%OutBackFLEXnetDC) of the &%BatteryMonitor
+?MONITOR carries the DC current between the battery and ?DEVICE: an
+&%InverterCharger, a &%SolarChargeController, the &%Battery itself, or a DC
+load.")
+(termFormat EnglishWrittenLanguage shuntChannelMeasures "shunt channel measures")
+(format EnglishWrittenLanguage shuntChannelMeasures "shunt %2 of %1 %n measures %3")
+
+;; One device per shunt channel.
+(=>
+  (and
+    (shuntChannelMeasures ?M ?CHANNEL ?D1)
+    (shuntChannelMeasures ?M ?CHANNEL ?D2))
+  (equal ?D1 ?D2))
+
+;; A charge controller only charges: the current on its shunt is never
+;; drawn from the battery (beyond its own small standby draw).
+(=>
+  (and
+    (shuntChannelMeasures ?M ?CHANNEL ?CC)
+    (instance ?CC SolarChargeController)
+    (instance ?I ElectricTransmission)
+    (origin ?I ?B)
+    (destination ?I ?CC)
+    (monitoredBattery ?M ?B)
+    (measure ?I (MeasureFn ?A Ampere)))
+  (lessThan ?A 1))
+
+(instance statePowerRange QuaternaryPredicate)
+(domain statePowerRange 1 Device)
+(domain statePowerRange 2 SymbolicString)
+(domain statePowerRange 3 RealNumber)
+(domain statePowerRange 4 RealNumber)
+(documentation statePowerRange EnglishWrittenLanguage "(&%statePowerRange ?DEVICE
+?STATE ?LOW ?HIGH) means that the particular &%Device ?DEVICE draws between
+?LOW and ?HIGH &%Watts while in its operating state named ?STATE (such as
+\"compressor\" for a &%Refrigerator), as measured on that device.  It refines,
+for one device, the &%typicalStagePowerRange of its class's
+&%ElectricLoadProfile.")
+(termFormat EnglishWrittenLanguage statePowerRange "state power range")
+(format EnglishWrittenLanguage statePowerRange "%1 %n draws between %3 and %4 watts in its %2 state")
+
+(=>
+  (statePowerRange ?DEVICE ?STATE ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))

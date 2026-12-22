@@ -37,6 +37,9 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));
   document.querySelectorAll(".tab-panel").forEach((p) => { p.hidden = p.id !== b.dataset.tab; });
   if (b.dataset.tab === "equip") loadEditor();
+  if (b.dataset.tab === "statements" && window.loadStatements) window.loadStatements();
+  if (b.dataset.tab === "dash") renderCharts();
+  if (lastState) renderState(lastState);
 }));
 document.querySelectorAll(".range button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".range button").forEach((x) => x.setAttribute("aria-pressed", x === b));
@@ -111,6 +114,7 @@ function renderState(st) {
   const running = (st.analysis && st.analysis.running) || [];
   $("dev-count").textContent = st.analysis ? `${running.length} (guess)` : "analysing…";
 
+  if (window.renderSystem) window.renderSystem(st);
   renderFlow(s);
   renderAlerts(st);
   renderRunning(st);

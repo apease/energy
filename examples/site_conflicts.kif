@@ -1,0 +1,74 @@
+;; ===========================================================================
+;; site_conflicts.kif -- a description of the example system with mistakes in
+;; it, to show the monitor's configuration checks:
+;;
+;; python -m monitor --config examples/site.json --site-kif examples/site_conflicts.kif \
+;;     --demo --demo-truth examples/site.json
+;;
+;; simulates the system of site.json and checks it against this description.
+;; The mistakes: the inverter is called a Radian (it is an FXR); the charge
+;; controller is put on HUB port 4 (it is on 3); the battery is called a 24 V
+;; bank of 8 cells (it is 48 V, 16 cells); the array is given 4 panels (it has
+;; 12); and shunts A and B are swapped.
+;;
+;; Access to and use of these products is governed by the GNU General Public
+;; License <http://www.gnu.org/copyleft/gpl.html>.  By using these products,
+;; you agree to be bound by the terms of the GPL.
+;;
+;; Author: Adam Pease
+;;
+;; We ask that people using or referencing this work cite our primary paper
+;; and book:
+;;
+;; Niles, I., and Pease, A.  2001.  Towards a Standard Upper Ontology.  In
+;; Proceedings of the 2nd International Conference on Formal Ontology in
+;; Information Systems (FOIS-2001), Chris Welty and Barry Smith, eds,
+;; Ogunquit, Maine, October 17-19, 2001.  See also http://www.ontologyportal.org
+;;
+;; Pease, A., (2011). Ontology: A Practical Guide. Articulate Software Press,
+;; Angwin, CA. ISBN 978-1-889455-10-5.
+;;
+;; Requires: EnergySystems.kif, ApplianceLoadProfiles.kif.
+;; Written with the help of a Frontier model LLM.
+;; ===========================================================================
+
+(instance HomeSystem SolarBatteryPowerSystem)
+
+(instance RoofArray PhotovoltaicArray)
+(systemPart RoofArray HomeSystem)
+(panelCount RoofArray 4)
+(panelRatedPower RoofArray (MeasureFn 400 Watt))
+(suppliesPowerTo RoofArray FM80)
+
+(instance FM80 OutBackFLEXmax)
+(systemPart FM80 HomeSystem)
+(hubPort FM80 4)
+(suppliesPowerTo FM80 Bank1)
+
+(instance Bank1 LithiumIronPhosphateBattery)
+(systemPart Bank1 HomeSystem)
+(nominalVoltage Bank1 (MeasureFn 24 Volt))
+(ratedChargeCapacity Bank1 (MeasureFn 400 AmpereHour))
+(cellsInSeries Bank1 8)
+
+(instance FNDC OutBackFLEXnetDC)
+(systemPart FNDC HomeSystem)
+(hubPort FNDC 2)
+(monitoredBattery FNDC Bank1)
+(shuntChannelMeasures FNDC "A" FM80)
+(shuntChannelMeasures FNDC "B" FXR1)
+
+(instance FXR1 OutBackRadianInverter)
+(systemPart FXR1 HomeSystem)
+(hubPort FXR1 1)
+(ratedContinuousPower FXR1 (MeasureFn 8000 Watt))
+(acInputSource FXR1 Gen1)
+
+(instance Gen1 EngineGenerator)
+(systemPart Gen1 HomeSystem)
+(ratedContinuousPower Gen1 (MeasureFn 7000 Watt))
+
+(instance KitchenFridge Refrigerator)
+(electricalLoadOf KitchenFridge HomeSystem)
+(instance HouseWellPump WellPump)
+(electricalLoadOf HouseWellPump HomeSystem)

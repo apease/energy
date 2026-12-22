@@ -1,0 +1,117 @@
+"""Tests for SUO-KIF site descriptions and their checks against the MATE3 stream."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from monitor import config, sitecheck, sitekif  # noqa: E402
+from monitor.server import App, load_site  # noqa: E402
+from monitor.store import Store  # noqa: E402
+from test_monitor import cc, fndc, fx  # noqa: E402
+
+SITE_JSON = ROOT / "examples" / "site.json"
+SITE_KIF = (ROOT / "examples" / "site.kif").read_text()
+CONFLICTS_KIF = (ROOT / "examples" / "site_conflicts.kif").read_text()
+
+
+def test_example_description_matches_the_json_list():
+    sd = sitekif.read_site(SITE_KIF)
+    assert [i for i in sd.issues if i["severity"] in ("error", "warning")] == []
+    want = json.loads(SITE_JSON.read_text())
+    eq = sd.equipment
+    assert eq["inverters"][0]["port"] == 1 and eq["inverters"][0]["rated_w"] == 3000
+    assert eq["inverters"][0]["ac_input"] == "generator"
+    assert eq["battery"]["chemistry"] == "LithiumIronPhosphateBattery" and eq["battery"]["cells_in_series"] == 16
+    assert eq["battery_monitor"]["shunts"] == want["equipment"]["battery_monitor"]["shunts"]
+    assert eq["pv_arrays"][0] == {"id": "RoofArray", "panels": 12, "panel_w": 400.0, "controller": "FM80"}
+    assert {d["id"]: d.get("states") for d in sd.loads} == {d["id"]: d.get("states") for d in want["loads"]}
+    # Every value can be traced to its statement.
+    assert sd.cite("FXR1", "rated_w")[0]["text"] == "(ratedContinuousPower FXR1 (MeasureFn 3000 Watt))"
+
+
+def _titles(text):
+    return [i["title"] for i in sitekif.read_site(text).issues]
+
+
+def test_statement_problems_are_reported():
+    assert "Unclosed statement" in _titles("(instance A OutBackFLEXmax")
+    assert "HUB port out of range" in _titles("(instance A OutBackFLEXmax) (hubPort A 12)")
+    assert "Two devices on HUB port 3" in _titles(
+        "(instance A OutBackFLEXmax) (hubPort A 3) (instance B OutBackFXRInverter) (hubPort B 3)")
+    assert "Cells and voltage of B1 disagree" in _titles(
+        "(instance B1 LithiumIronPhosphateBattery) (nominalVoltage B1 (MeasureFn 48 Volt)) (cellsInSeries B1 8)")
+    assert 'Refrigerator has no state "humming"' in _titles(
+        '(instance F Refrigerator) (electricalLoadOf F S) (statePowerRange F "humming" 1 2)')
+    assert "The rating of A1 does not add up" in _titles(
+        "(instance A1 PhotovoltaicArray) (panelCount A1 10) (panelRatedPower A1 (MeasureFn 400 Watt)) "
+        "(ratedContinuousPower A1 (MeasureFn 5000 Watt))")
+    assert "ratedContinuousPower takes 2 arguments" in _titles("(ratedContinuousPower X)")
+    sd = sitekif.read_site("(instance Shed1 GardenShed) (documentation X EnglishWrittenLanguage \"x\")")
+    assert sd.unused and "GardenShed" in sd.unused[0]["why"]
+
+
+def _stream(cfg):
+    st = Store(cfg)
+    for t in range(0, 130):
+        st.add(t, fx(port=1, inv=5, batt=528))
+        st.add(t, cc(out=10, pv=8, pvv=140, batt=528))
+        st.add(t, fndc(a=-123, b=105, batt=528))
+    return st
+
+
+def _site_cfg(text):
+    sd = sitekif.read_site(text)
+    merged, _ = sitekif.apply(json.loads(SITE_JSON.read_text()), sd)
+    return config.normalize(merged), sd
+
+
+def test_a_correct_description_has_no_conflicts():
+    cfg, sd = _site_cfg(SITE_KIF)
+    assert sitecheck.check(cfg, _stream(cfg), sd) == []
+
+
+def test_wrong_statements_conflict_with_the_stream():
+    cfg, sd = _site_cfg(CONFLICTS_KIF)
+    found = {c["id"]: c for c in sitecheck.check(cfg, _stream(cfg), sd)}
+    assert {"conflict:FXR1:model", "conflict:FM80:missing", "conflict:port3:undeclared",
+            "conflict:battery:nominal", "conflict:FNDC:A:ccsign"} <= set(found)
+    model = found["conflict:FXR1:model"]
+    assert model["observed"] == "(reportsOnHubPort MATE3 1 OutBackFXRInverter)"
+    assert [s["text"] for s in model["statements"]] == ["(instance FXR1 OutBackRadianInverter)", "(hubPort FXR1 1)"]
+    assert "48 V" in found["conflict:battery:nominal"]["detail"]
+
+
+def test_observations_as_kif():
+    cfg, sd = _site_cfg(SITE_KIF)
+    kif = sitecheck.observed_kif(cfg, _stream(cfg))
+    assert "(reportsOnHubPort MATE3 1 OutBackFXRInverter)" in kif and "(measure Bank1 (MeasureFn 52.8 Volt))" in kif
+
+
+def test_saving_statements_from_the_editor(tmp_path):
+    cfg_path = tmp_path / "site.json"
+    cfg_path.write_text(SITE_JSON.read_text())
+    kif_path = tmp_path / "site.kif"
+    kif_path.write_text(SITE_KIF)
+    cfg, sd, notes = load_site(cfg_path, kif_path)
+
+    class Stub:
+        def set_config(self, c):
+            self.cfg = c
+
+    app = App(cfg, cfg_path, Store(cfg), Stub(), None, sd, notes, kif_path)
+    bad = SITE_KIF + "\n(hubPort FNDC 12)\n"
+    out = app.save_site_kif(bad, dry_run=True)
+    assert out["applied"] is False and kif_path.read_text() == SITE_KIF
+    out = app.save_site_kif(bad)
+    assert out["ok"] is False and kif_path.read_text() == SITE_KIF          # errors block saving
+    better = SITE_KIF.replace("(ratedContinuousPower FXR1 (MeasureFn 3000 Watt))",
+                              "(ratedContinuousPower FXR1 (MeasureFn 2000 Watt))")
+    out = app.save_site_kif(better)
+    assert out["applied"] and "2000 Watt" in kif_path.read_text()
+    assert app.cfg["equipment"]["inverters"][0]["rated_w"] == 2000

@@ -1,0 +1,153 @@
+;; ===========================================================================
+;; site.kif -- the example OutBack system of examples/site.json, described in
+;; SUO-KIF with the terms of kif/EnergySystems.kif section 11.
+;;
+;; python -m monitor --config examples/site.json --site-kif examples/site.kif
+;; reads this file in place of site.json's equipment and loads, and checks
+;; every statement here against what the MATE3 data stream reports.
+;;
+;; Access to and use of these products is governed by the GNU General Public
+;; License <http://www.gnu.org/copyleft/gpl.html>.  By using these products,
+;; you agree to be bound by the terms of the GPL.
+;;
+;; Author: Adam Pease
+;;
+;; We ask that people using or referencing this work cite our primary paper
+;; and book:
+;;
+;; Niles, I., and Pease, A.  2001.  Towards a Standard Upper Ontology.  In
+;; Proceedings of the 2nd International Conference on Formal Ontology in
+;; Information Systems (FOIS-2001), Chris Welty and Barry Smith, eds,
+;; Ogunquit, Maine, October 17-19, 2001.  See also http://www.ontologyportal.org
+;;
+;; Pease, A., (2011). Ontology: A Practical Guide. Articulate Software Press,
+;; Angwin, CA. ISBN 978-1-889455-10-5.
+;;
+;; Requires: EnergySystems.kif, ApplianceLoadProfiles.kif.
+;; Written with the help of a Frontier model LLM.
+;; ===========================================================================
+
+(instance HomeSystem SolarBatteryPowerSystem)
+(termFormat EnglishWrittenLanguage HomeSystem "Home system")
+
+;; The system controller.
+(instance HomeMATE3 OutBackMATE3)
+(systemPart HomeMATE3 HomeSystem)
+
+;; Solar: twelve 400 W panels into one FLEXmax 80.
+(instance RoofArray PhotovoltaicArray)
+(systemPart RoofArray HomeSystem)
+(termFormat EnglishWrittenLanguage RoofArray "Roof array")
+(panelCount RoofArray 12)
+(panelRatedPower RoofArray (MeasureFn 400 Watt))
+(suppliesPowerTo RoofArray FM80)
+
+(instance FM80 OutBackFLEXmax)
+(systemPart FM80 HomeSystem)
+(termFormat EnglishWrittenLanguage FM80 "FLEXmax 80")
+(hubPort FM80 3)
+(maximumArrayVoltage FM80 (MeasureFn 150 Volt))
+(suppliesPowerTo FM80 Bank1)
+
+;; The battery bank: 16 LiFePO4 cells, 48 V nominal, 200 Ah.
+(instance Bank1 LithiumIronPhosphateBattery)
+(systemPart Bank1 HomeSystem)
+(termFormat EnglishWrittenLanguage Bank1 "Battery bank")
+(nominalVoltage Bank1 (MeasureFn 48 Volt))
+(ratedChargeCapacity Bank1 (MeasureFn 200 AmpereHour))
+(cellsInSeries Bank1 16)
+(suppliesPowerTo Bank1 FXR1)
+
+;; The FLEXnet DC battery monitor and what its shunts measure.
+(instance FNDC OutBackFLEXnetDC)
+(systemPart FNDC HomeSystem)
+(termFormat EnglishWrittenLanguage FNDC "FLEXnet DC")
+(hubPort FNDC 2)
+(monitoredBattery FNDC Bank1)
+(shuntChannelMeasures FNDC "A" FXR1)
+(shuntChannelMeasures FNDC "B" FM80)
+
+;; One FXR inverter/charger, with a generator on its AC input.
+(instance FXR1 OutBackFXRInverter)
+(systemPart FXR1 HomeSystem)
+(termFormat EnglishWrittenLanguage FXR1 "FXR inverter")
+(hubPort FXR1 1)
+(ratedContinuousPower FXR1 (MeasureFn 3000 Watt))
+(acInputSource FXR1 Gen1)
+
+(instance Gen1 EngineGenerator)
+(systemPart Gen1 HomeSystem)
+(termFormat EnglishWrittenLanguage Gen1 "Generator")
+(ratedContinuousPower Gen1 (MeasureFn 7000 Watt))
+
+;; The household loads on the inverter's AC output, with the power each
+;; draws in its operating states where it has been measured.
+(instance KitchenFridge Refrigerator)
+(electricalLoadOf KitchenFridge HomeSystem)
+(statePowerRange KitchenFridge "compressor" 130 170)
+
+(instance ChestFreezer Freezer)
+(electricalLoadOf ChestFreezer HomeSystem)
+(statePowerRange ChestFreezer "compressor" 90 120)
+
+(instance HouseWellPump WellPump)
+(electricalLoadOf HouseWellPump HomeSystem)
+(statePowerRange HouseWellPump "motor" 700 1000)
+
+(instance Router NetworkRouter)
+(electricalLoadOf Router HomeSystem)
+
+(instance Modem CableModem)
+(electricalLoadOf Modem HomeSystem)
+
+(instance KitchenKettle ElectricKettle)
+(electricalLoadOf KitchenKettle HomeSystem)
+(statePowerRange KitchenKettle "heating" 1800 2000)
+
+(instance KitchenMicrowave Microwave)
+(electricalLoadOf KitchenMicrowave HomeSystem)
+(statePowerRange KitchenMicrowave "cooking" 1100 1250)
+
+(instance KitchenToaster Toaster)
+(electricalLoadOf KitchenToaster HomeSystem)
+(statePowerRange KitchenToaster "toasting" 1000 1150)
+
+(instance KitchenOven ElectricOven)
+(electricalLoadOf KitchenOven HomeSystem)
+(statePowerRange KitchenOven "element" 2900 3200)
+
+(instance KitchenCoffeeMaker CoffeeMaker)
+(electricalLoadOf KitchenCoffeeMaker HomeSystem)
+(statePowerRange KitchenCoffeeMaker "brewing" 900 1000)
+(statePowerRange KitchenCoffeeMaker "keep_warm" 60 80)
+
+(instance KitchenDishwasher Dishwasher)
+(electricalLoadOf KitchenDishwasher HomeSystem)
+(statePowerRange KitchenDishwasher "wash_pump" 120 160)
+(statePowerRange KitchenDishwasher "heating" 1700 1900)
+
+(instance LaundryWasher ClothesWashingMachine)
+(electricalLoadOf LaundryWasher HomeSystem)
+(statePowerRange LaundryWasher "agitating" 350 450)
+(statePowerRange LaundryWasher "spinning" 600 700)
+
+(instance LivingRoomTV TelevisionSet)
+(electricalLoadOf LivingRoomTV HomeSystem)
+(statePowerRange LivingRoomTV "on" 80 160)
+
+(instance OfficePC PersonalComputer)
+(electricalLoadOf OfficePC HomeSystem)
+(statePowerRange OfficePC "on" 180 260)
+
+(instance LivingRoomLights LedBulb)
+(electricalLoadOf LivingRoomLights HomeSystem)
+(termFormat EnglishWrittenLanguage LivingRoomLights "five LED fixtures switched together")
+(statePowerRange LivingRoomLights "lit" 40 60)
+
+(instance BathroomHairDryer HairDryer)
+(electricalLoadOf BathroomHairDryer HomeSystem)
+(statePowerRange BathroomHairDryer "drying" 1500 1700)
+
+(instance HouseVacuum VacuumCleaner)
+(electricalLoadOf HouseVacuum HomeSystem)
+(statePowerRange HouseVacuum "motor" 1100 1300)

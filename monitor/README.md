@@ -13,13 +13,92 @@ It reads the MATE3's Data Stream live, or replays SD-card logs, or simulates a s
 ```bash
 cd ~/workspace/energy
 python -m monitor --config examples/site.json --demo          # simulated system, 30x real time
+python -m monitor --config examples/site.json --site-kif examples/site.kif --demo   # equipment from SUO-KIF
 python -m monitor --config examples/site.json --udp 57027     # live MATE3 Data Stream
 python -m monitor --config examples/site.json --replay /media/sdcard/*.CSV --speed 60
 ```
 
 Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the load recognizer looks at, default 3) and `--analysis-interval` (seconds between recognitions, default 15) options change the defaults. For the live stream, set the MATE3's Data Stream target to this computer's address and port under LOCK > Settings > MATE3 > Data Stream. `--capture stream.tsv` also records the stream for later replay.
 
-## The dashboard
+## The System view
+
+The first tab shows:
+
+- **A summary strip**: solar, battery, loads and generator or grid, now and since midnight, and whether the configuration is consistent with the data.
+- **The system diagram**: every array, charge controller, battery bank, FLEXnet DC, inverter, AC source and the loads, drawn from the site description.
+  - Each box gives the live values from its own MATE3 record, its HUB port, and its status in words and color: OK, Warning, Fault, *Check description* (a conflict) or No data.
+  - Links carry the power between parts. Their width grows with the power, and their dashes move the way it flows; with reduced motion set, they stand still.
+  - Dashed grey lines show the HUB network, labelled with ports.
+- **Configuration checks**: the conflicts between the description and the data stream (below), problems in the statements themselves, and the statements the monitor does not use.
+
+## Describing the site in SUO-KIF
+
+Instead of the Equipment tab's JSON list, the site can be described with the terms of `kif/EnergySystems.kif` section 11 (`examples/site.kif` describes the example system):
+
+```lisp
+(instance FXR1 OutBackFXRInverter)
+(hubPort FXR1 1)
+(ratedContinuousPower FXR1 (MeasureFn 3000 Watt))
+(acInputSource FXR1 Gen1)
+(instance RoofArray PhotovoltaicArray)
+(panelCount RoofArray 12)
+(panelRatedPower RoofArray (MeasureFn 400 Watt))
+(suppliesPowerTo RoofArray FM80)
+(instance Bank1 LithiumIronPhosphateBattery)
+(nominalVoltage Bank1 (MeasureFn 48 Volt))
+(cellsInSeries Bank1 16)
+(shuntChannelMeasures FNDC "A" FXR1)
+(instance KitchenFridge Refrigerator)
+(electricalLoadOf KitchenFridge HomeSystem)
+(statePowerRange KitchenFridge "compressor" 130 170)
+```
+
+Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or edit it on the **Site statements** tab:
+
+- **Check** reports problems without applying anything.
+- **Save and apply** writes the file and switches the monitor to it.
+
+The description replaces the JSON equipment and loads. The JSON file still holds the alert thresholds and the calibration. Each value keeps the statement it came from.
+
+Before applying, the statements are checked among themselves:
+- syntax;
+- arity;
+- units;
+- HUB ports 1–10, and one device per port;
+- cells times cell voltage against the nominal voltage;
+- an array's panels against its rating;
+- load states the device's power profile has;
+- missing ports and ratings.
+
+Statements the monitor has no use for are listed, not rejected. `python -m monitor.sitekif FILE` prints what a file says.
+
+### Conflicts with the data stream
+
+Every 10 s, `sitecheck.py` compares the description with what the MATE3 reports:
+
+| Check | Conflict when |
+|---|---|
+| HUB ports | a described device sends nothing from its port for 10 minutes; a different kind of device, or another inverter model (FX, FXR, Radian), reports there; a device reports on a port the description does not mention |
+| Battery | its voltage is outside 0.7–1.4 times the nominal voltage, or its voltage per cell is impossible for the chemistry |
+| Solar | a controller has taken more than 1.15 times the rating of its arrays in the last 6 hours, or array voltage above the controller's `maximumArrayVoltage` |
+| Inverters | median output over the last 10 minutes above 1.25 times the rating; a live AC input with no `acInputSource`; a Radian reporting the other AC source |
+| Generator | AC input above 1.2 times its rating |
+| Chemistry | an equalize charge on a battery described as one that must not be equalized |
+| Shunts | a described channel turned off in the FLEXnet DC; current on a channel described as measuring nothing; a charge controller's shunt drawing from the battery, or disagreeing with the controllers' output; an inverter's shunt charging while the inverter inverts |
+
+Each conflict quotes the statements involved, with their line numbers, and what was observed (as SUO-KIF where it can be).
+
+If a device is described on the wrong port, and exactly one undescribed device of that kind reports, the rating checks read that one and say so.
+
+**Download the observations as SUO-KIF** gives `reportsOnHubPort` and `measure` facts. Loaded into Sigma-rs with the description, a port or voltage conflict is a contradiction under the section-11 axioms.
+
+To see the checks at work, simulate the example system while checking it against a description with five mistakes in it:
+
+```bash
+python -m monitor --config examples/site.json --site-kif examples/site_conflicts.kif --demo --demo-truth examples/site.json
+```
+
+## The dashboard (Details tab)
 
 - **Tiles.**
   - **Battery:** state of charge from the FLEXnet DC, voltage, charge or discharge power and current, temperature and the bank's specification.
@@ -73,7 +152,9 @@ Default per-cell voltage limits are: LiFePO4 2.50–3.65 V, flooded lead-acid 1.
 | `store.py` | Thread-safe buffer of the last 26 hours, with per-second power summaries |
 | `analysis.py` | Every 15 s, runs `loadid` over the last 3 hours. It refits the DC-to-AC line over the whole stored day, at most every 10 minutes. |
 | `alerts.py` | Alert rules, and the log of when each alert started and cleared |
-| `server.py` | `ThreadingHTTPServer`, serving the static page and the JSON API: `/api/state`, `/api/history?minutes=`, `/api/config` (GET or POST), `/api/options`, `/api/kif` |
+| `sitekif.py` | Reads a SUO-KIF site description into the equipment configuration, with the statement behind each value and the problems in the statements |
+| `sitecheck.py` | Checks the description against the data stream; writes the observations as SUO-KIF |
+| `server.py` | `ThreadingHTTPServer`, serving the static page and the JSON API: `/api/state`, `/api/history?minutes=`, `/api/config` (GET or POST), `/api/options`, `/api/kif`, `/api/site-kif` (GET, or POST `{"text", "dry_run"}`), `/api/observed.kif` |
 | `static/` | The page: plain HTML, CSS and JavaScript with hand-built SVG charts, following the system's light or dark setting |
 
 Times are the MATE3's local clock. The server listens on 127.0.0.1 by default, and the API has no authentication. Before using `--host 0.0.0.0` to reach it from other computers, put it behind something that does authenticate, because anyone who can reach it can change the equipment list.

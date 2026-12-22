@@ -13,13 +13,43 @@
     <span id="clock" class="muted">waiting for data…</span>
   </div>
   <nav class="tabs" role="tablist">
-    <button role="tab" aria-selected="true" data-tab="dash">Dashboard</button>
+    <button role="tab" aria-selected="true" data-tab="system">System</button>
+    <button role="tab" aria-selected="false" data-tab="dash">Details</button>
+    <button role="tab" aria-selected="false" data-tab="statements">Site statements</button>
     <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
   </nav>
   <div class="source"><span id="source-dot" class="dot"></span><span id="source" class="muted"></span></div>
 </header>
 
-<main id="dash" class="tab-panel">
+<main id="system" class="tab-panel">
+  <section class="strip" aria-label="Now and today">
+    <div class="stat"><div class="k"><i style="background:var(--s2)"></i>Solar</div><div class="v" id="sx-solar">–</div><div class="d" id="sx-solar-d">–</div></div>
+    <div class="stat"><div class="k"><i style="background:var(--s4)"></i>Battery</div><div class="v" id="sx-bat">–</div><div class="d" id="sx-bat-d">–</div></div>
+    <div class="stat"><div class="k"><i style="background:var(--s1)"></i>Loads</div><div class="v" id="sx-load">–</div><div class="d" id="sx-load-d">–</div></div>
+    <div class="stat"><div class="k"><i style="background:var(--s3)"></i><span id="sx-src-name">Generator</span></div><div class="v" id="sx-src">–</div><div class="d" id="sx-src-d">–</div></div>
+    <div class="stat"><div class="k">Configuration</div><div class="v" id="sx-cfg">–</div><div class="d" id="sx-cfg-d">–</div></div>
+  </section>
+  <section class="panel" aria-labelledby="diagram-h">
+    <div class="panel-head">
+      <h2 id="diagram-h">System diagram</h2>
+      <span class="muted small" id="diagram-note"></span>
+    </div>
+    <div id="diagram" class="diagram" role="img" aria-label="Diagram of the system's hardware and the power flowing between its parts"></div>
+    <p class="muted small">Line width grows with power; dashes move the way power flows. Dashed grey lines are the HUB network, labelled with each device's port. Each box's status is given in words as well as color.</p>
+  </section>
+  <section class="panel" aria-labelledby="checks-h">
+    <div class="panel-head">
+      <h2 id="checks-h">Configuration checks <span id="checks-count" class="count"></span></h2>
+      <a class="small" href="/api/observed.kif" download>Download the observations as SUO-KIF</a>
+    </div>
+    <p class="muted small" id="checks-source"></p>
+    <ul id="conflicts" class="alerts"></ul>
+    <details id="issues-box"><summary id="issues-sum">Problems in the statements</summary><ul id="issues" class="alerts small"></ul></details>
+    <details id="unused-box"><summary id="unused-sum">Statements the monitor does not use</summary><ul id="unused" class="plain small"></ul></details>
+  </section>
+</main>
+
+<main id="dash" class="tab-panel" hidden>
   <section class="tiles" aria-label="Now">
     <article class="tile" id="tile-battery">
       <h2>Battery</h2>
@@ -107,7 +137,29 @@
   </section>
 </main>
 
+<main id="statements" class="tab-panel" hidden>
+  <section class="panel">
+    <h2>Site statements (SUO-KIF)</h2>
+    <p class="small">Describe your system with the terms of <code>kif/EnergySystems.kif</code> section 11:
+      <code>(instance FXR1 OutBackFXRInverter)</code>, <code>(hubPort FXR1 1)</code>,
+      <code>(ratedContinuousPower FXR1 (MeasureFn 3000 Watt))</code>, <code>(acInputSource FXR1 Gen1)</code>,
+      <code>(panelCount RoofArray 12)</code>, <code>(nominalVoltage Bank1 (MeasureFn 48 Volt))</code>,
+      <code>(shuntChannelMeasures FNDC "A" FXR1)</code>, <code>(statePowerRange KitchenFridge "compressor" 130 170)</code> …
+      When saved, these statements replace the Equipment tab's list, and every one is checked against what the MATE3 reports.</p>
+    <p class="muted small" id="kif-path"></p>
+    <textarea id="kif-text" spellcheck="false" aria-label="SUO-KIF statements describing the site"></textarea>
+    <div class="savebar"><button type="button" id="kif-check">Check</button>
+      <button type="button" class="primary" id="kif-save">Save and apply</button><span id="kif-msg" role="status"></span></div>
+  </section>
+  <section class="panel">
+    <h2>What the monitor understood</h2>
+    <div id="kif-understood" class="table-wrap"></div>
+    <ul id="kif-issues" class="alerts small"></ul>
+  </section>
+</main>
+
 <main id="equip" class="tab-panel" hidden>
+  <p class="banner" id="equip-banner" hidden></p>
   <form id="equip-form" class="equip" autocomplete="off">
     <section class="panel">
       <h2>Site</h2>
@@ -129,5 +181,6 @@
 
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
 <script src="/app.js"></script>
+<script src="/system.js"></script>
 </body>
 </html>

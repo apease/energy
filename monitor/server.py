@@ -8,13 +8,14 @@ import mimetypes
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 from loadid import profiles as lprofiles
 
 from . import alerts as alertmod
 from . import config as cfgmod
+from . import sitecheck, sitekif
 from .analysis import Analyzer
 from .store import Store
 
@@ -31,25 +32,128 @@ def _clean(x):
     return x
 
 
+def load_site(cfg_path: Path, kif_path: Optional[Path]) -> Tuple[Dict, Optional[sitekif.SiteDescription], List[Dict]]:
+    """The configuration, with the SUO-KIF site description (if any) in place of
+    the JSON equipment list; the description; and where the two disagree."""
+    raw = json.loads(Path(cfg_path).read_text())
+    if kif_path is None and raw.get("site_kif"):
+        kif_path = Path(cfg_path).parent / raw["site_kif"]
+    if kif_path is None:
+        return cfgmod.normalize(raw), None, []
+    sd = sitekif.read_site(Path(kif_path).read_text())
+    merged, notes = sitekif.apply(raw, sd)
+    return cfgmod.normalize(merged), sd, notes
+
+
+def energy_today(store: Store) -> Dict:
+    """kWh since midnight (MATE3 clock) for solar, loads, battery in/out and the AC source."""
+    with store.lock:
+        rows = list(store.summaries)
+    if not rows:
+        return {}
+    t_end = rows[-1]["t"]
+    day0 = t_end - (t_end % 86400)
+    out = {"solar_kwh": 0.0, "load_kwh": 0.0, "battery_in_kwh": 0.0, "battery_out_kwh": 0.0,
+           "generator_kwh": 0.0, "grid_kwh": 0.0, "since": day0}
+    prev = None
+    for r in rows:
+        if r["t"] < day0:
+            continue
+        if prev is not None:
+            dt = min(r["t"] - prev["t"], 60.0) / 3600.0 / 1000.0
+            out["solar_kwh"] += (prev.get("solar_w") or 0) * dt
+            out["load_kwh"] += (prev.get("load_w") or 0) * dt
+            b = prev.get("battery_w") or 0
+            out["battery_in_kwh" if b > 0 else "battery_out_kwh"] += abs(b) * dt
+            out["generator_kwh"] += (prev.get("generator_w") or 0) * dt
+            out["grid_kwh"] += (prev.get("grid_w") or 0) * dt
+        prev = r
+    return out
+
+
 class App:
-    def __init__(self, cfg: Dict, cfg_path: Path, store: Store, analyzer: Analyzer, source):
+    def __init__(self, cfg: Dict, cfg_path: Path, store: Store, analyzer: Analyzer, source,
+                 site: Optional[sitekif.SiteDescription] = None, site_notes: Optional[List[Dict]] = None,
+                 kif_path: Optional[Path] = None):
         self.cfg, self.cfg_path, self.store, self.analyzer, self.source = cfg, cfg_path, store, analyzer, source
+        self.site, self.site_notes, self.kif_path = site, site_notes or [], kif_path
         self.log = alertmod.AlertLog()
         self.profile_list = sorted(lprofiles.load_profiles().values(), key=lambda p: p.sumo_class)
+        self._checked = (0.0, [])
+        self._energy = (0.0, {})
+
+    def conflicts(self) -> List[Dict]:
+        """Description-versus-stream conflicts, recomputed at most every 10 s."""
+        t, c = self._checked
+        if time.time() - t > 10:
+            try:
+                c = sitecheck.check(self.cfg, self.store, self.site)
+            except Exception as exc:  # a check must never take the dashboard down
+                c = [{"id": "conflict:error", "kind": "conflict", "severity": "warning",
+                      "title": "Configuration check failed", "detail": repr(exc), "observed": "", "statements": []}]
+            self._checked = (time.time(), c)
+        return c
+
+    def energy(self) -> Dict:
+        t, e = self._energy
+        if time.time() - t > 30:
+            e = energy_today(self.store)
+            self._energy = (time.time(), e)
+        return e
+
+    def site_report(self) -> Dict:
+        sd = self.site
+        return {"source": "kif" if sd else "json",
+                "kif_path": str(self.kif_path) if self.kif_path else None,
+                "statements": sd.statements if sd else None,
+                "issues": (sd.issues if sd else []) + self.site_notes,
+                "unused": sd.unused if sd else [],
+                "labels": sd.labels if sd else {}, "classes": sd.classes if sd else {}}
+
+    def save_site_kif(self, text: str, apply_with_errors: bool = False, dry_run: bool = False) -> Dict:
+        sd = sitekif.read_site(text)
+        errors = [i for i in sd.issues if i["severity"] == "error"]
+        out = {"ok": not errors or apply_with_errors, "issues": sd.issues, "unused": sd.unused,
+               "statements": sd.statements, "equipment": sd.equipment, "loads": len(sd.loads),
+               "applied": False}
+        if dry_run:
+            return out
+        if not out["ok"]:
+            out["error"] = f"{len(errors)} statement(s) have errors; nothing was applied"
+            return out
+        raw = json.loads(self.cfg_path.read_text()) if self.cfg_path.exists() else {}
+        merged, notes = sitekif.apply(raw, sd)
+        cfg = cfgmod.normalize(merged)
+        lprofiles.inventory_from_dict(cfgmod.inventory_dict(cfg), lprofiles.load_profiles())
+        if self.kif_path is None:
+            self.kif_path = self.cfg_path.parent / "site.kif"
+        self.kif_path.write_text(text)
+        self.site, self.site_notes = sd, notes
+        self._apply(cfg)
+        out["applied"] = True
+        return out
+
+    def _apply(self, cfg: Dict) -> None:
+        self.cfg = cfg
+        self.store.set_config(cfg)
+        self.analyzer.set_config(cfg)
+        self._checked = (0.0, [])
 
     def state(self) -> Dict:
         snap = self.store.snapshot()
         info = {"seconds_since_data": time.time() - self.store.last_wall if self.store.last_wall else 1e9,
                 "records": self.store.records, "bad_checksums": self.store.bad_checksums}
         ana = self.analyzer.latest()
-        active = self.log.update(alertmod.evaluate(snap, self.cfg, info, ana), self.store.now())
+        conflicts = self.conflicts()
+        active = self.log.update(alertmod.evaluate(snap, self.cfg, info, ana) + conflicts, self.store.now())
         snap = dict(snap or {})
         devices = snap.pop("devices", {})
         return {"site": self.cfg["site"], "now": self.store.now(), "snapshot": snap, "devices": devices,
                 "source": {"name": self.source.name, "status": self.source.status, **info},
                 "analysis": ana, "analysis_error": self.analyzer.error,
                 "alerts": active, "alert_history": self.log.history[:50],
-                "equipment": self.cfg["equipment"],
+                "equipment": self.cfg["equipment"], "loads": self.cfg["loads"],
+                "conflicts": conflicts, "site_description": self.site_report(), "energy_today": self.energy(),
                 "limits": {"pv_rated_w": cfgmod.pv_rated_w(self.cfg),
                            "battery_kwh": float(self.cfg["equipment"]["battery"].get("capacity_ah", 0))
                            * float(self.cfg["equipment"]["battery"].get("nominal_v", 0)) / 1000}}
@@ -60,12 +164,11 @@ class App:
                 for p in self.profile_list]
 
     def save_config(self, new: Dict) -> Dict:
-        cfg = cfgmod.normalize(new)
+        merged = sitekif.apply(new, self.site)[0] if self.site else new
+        cfg = cfgmod.normalize(merged)
         lprofiles.inventory_from_dict(cfgmod.inventory_dict(cfg), lprofiles.load_profiles())  # validates loads
         cfgmod.save(new, self.cfg_path)
-        self.cfg = cfg
-        self.store.set_config(cfg)
-        self.analyzer.set_config(cfg)
+        self._apply(cfg)
         return cfg
 
 
@@ -100,6 +203,18 @@ def make_handler(app: App):
                                    "inverter_models": cfgmod.INVERTER_MODELS,
                                    "controller_models": cfgmod.CONTROLLER_MODELS,
                                    "shunt_roles": cfgmod.SHUNT_ROLES})
+            if url.path == "/api/site-kif":
+                text = app.kif_path.read_text() if app.kif_path and app.kif_path.exists() else ""
+                return self._json({"path": str(app.kif_path) if app.kif_path else None, "text": text,
+                                   "report": app.site_report()})
+            if url.path == "/api/observed.kif":
+                body = sitecheck.observed_kif(app.cfg, app.store).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="observed.kif"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                return self.wfile.write(body)
             if url.path == "/api/kif":
                 body = (app.analyzer.kif or ";; no estimates yet\n").encode()
                 self.send_response(200)
@@ -116,13 +231,19 @@ def make_handler(app: App):
             self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
-            if urlparse(self.path).path != "/api/config":
+            path = urlparse(self.path).path
+            if path not in ("/api/config", "/api/site-kif"):
                 return self._send(404, b"not found", "text/plain")
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                if path == "/api/site-kif":
+                    out = app.save_site_kif(body.get("text", ""), bool(body.get("apply_with_errors")),
+                                            bool(body.get("dry_run")))
+                    # A check that finds problems has still worked; only a refused save is an error.
+                    return self._json(out, 200 if out["ok"] or body.get("dry_run") else 400)
                 app.save_config(body)
                 self._json({"ok": True})
-            except (ValueError, KeyError, TypeError) as exc:
+            except (ValueError, KeyError, TypeError, cfgmod.ConfigError) as exc:
                 self._json({"ok": False, "error": str(exc)}, 400)
 
     return Handler

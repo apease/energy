@@ -297,6 +297,7 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Faults (10) | `PowerSystemFaultAttribute`: `LowACOutputVoltageFault`, `StackingFault`, `OverTemperatureFault`, `LowBatteryVoltageFault`, `HighBatteryVoltageFault`, `PhaseLossFault`, `ShortedOutputFault`, `ACBackfeedFault`, `HighArrayVoltageFault`, `ShortedBatteryTemperatureSensorFault` |
 | Warnings (8) | `PowerSystemWarningAttribute`: AC input frequency high/low, AC input voltage high/low, input current limit exceeded, temperature sensor failure, communication error, fan failure |
 | OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
+| Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
 
 Rules include:
 - a fault on an inverter means it is not inverting;
@@ -341,6 +342,7 @@ Rules include:
 - SOC is bounded to 0–100;
 - every `PhotovoltaicArray` has a `SolarPanel` part, and every `EngineGenerator` has an `InternalCombustionEngine` part;
 - purpose rules: a charge controller charges a battery from an array, a battery monitor lets a person know the SOC, an AGS starts the generator to charge the battery.
+- site descriptions (section 11): HUB ports run 1–10 and hold one device each per system; what the MATE3 reports on a port is what is plugged into it (`reportsOnHubPort` plus `hubPort` gives the device's class); a battery reads between 0.7 and 1.4 times its `nominalVoltage`; an array's `ratedContinuousPower` is its `panelCount` times its `panelRatedPower`; a charge controller's shunt never carries current drawn from the battery.  So a description that says an inverter on port 1 is a Radian, when the MATE3 reports an FXR record there, is inconsistent, and Vampire proves it (likewise a "24 V" bank measured at 53.3 V); the same statements with the right class or voltage give no contradiction.
 
 ### 5.4 Validation (2026-12-20)
 
@@ -481,7 +483,7 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 - overloads;
 - unexplained load and stale or corrupted data.
 
-The site's equipment is edited in the browser and stored as JSON (`examples/site.json`).
+The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list. Every statement the data stream can confirm is checked against it: the device class on each HUB port, the battery's nominal voltage and cells, array and inverter and generator ratings, the controllers' maximum array voltage, the AC source, and what each FLEXnet DC shunt measures. A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed. The **System** view draws the hardware from the description, with live power on every link.
 
 ### 5.9 Next steps
 
