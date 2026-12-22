@@ -22,6 +22,8 @@ Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the l
 
 ## The System view
 
+The System tab uses one large type size throughout (16 px, with 18 px titles). Its diagram is drawn at full size rather than shrunk to fit, so on a window narrower than about 1,600 pixels it scrolls sideways instead of making the text smaller. The **Theme** setting in the header chooses Light, Dark or Auto (the system's setting); the browser remembers the choice.
+
 The first tab shows:
 
 - **A summary strip**: solar, battery, loads and generator or grid, now and since midnight, and whether the configuration is consistent with the data.

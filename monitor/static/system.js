@@ -159,23 +159,42 @@ function buildModel(st) {
   return { nodes, links };
 }
 
-const COLX = [16, 276, 546, 836, 1116], BOXW = [222, 230, 250, 240, 214], ROWH = 150;
+// Drawn at full size (no scaling), so the text is exactly the size the CSS gives it.
+const BOXW = [250, 262, 292, 282, 240], GAP = 40, ROWH = 200, LINE = 24, PAD = 14;
+const COLX = BOXW.reduce((xs, w, i) => xs.concat(i ? xs[i - 1] + BOXW[i - 1] + GAP : 8), []);
+// Split a title too long for its box into two lines (18 px bold: about 10 px a character).
+function titleLines(title, width) {
+  const fit = Math.floor((width - 70) / 10);
+  if (title.length <= fit) return [title];
+  const cut = title.lastIndexOf(" ", fit);
+  return cut > 0 ? [title.slice(0, cut), title.slice(cut + 1)] : [title];
+}
 
 function renderDiagram(st) {
   const box = $("diagram");
   if (!box || box.offsetParent === null) return;   // tab hidden
   const { nodes, links } = buildModel(st);
-  const rows = nodes.map((n) => n.row);
-  const minRow = Math.min(0, ...rows), maxRow = Math.max(0, ...rows);
   const hub = nodes.filter((n) => n.port != null);
-  const y0 = 16 - minRow * ROWH;                 // the highest box starts 16 px from the top
-  const W = 1346, H = y0 + maxRow * ROWH + 150 + (hub.length ? 100 : 10);
+  // Each box is as tall as its lines; boxes in a column keep their order and never overlap.
   const pos = {};
   for (const n of nodes) {
-    const h = n.tall ? 40 + 16 * n.lines.length : n.small ? 78 : n.big ? 112 : 98;
-    pos[n.id] = { x: COLX[n.col], y: y0 + n.row * ROWH, w: BOXW[n.col], h };
+    n.titleLines = titleLines(n.title, BOXW[n.col]);
+    const h = PAD + LINE * (2 + n.titleLines.length + n.lines.filter((l) => l).length) + 6;
+    pos[n.id] = { x: COLX[n.col], y: n.row * ROWH, w: BOXW[n.col], h };
   }
-  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, class: "diagram-svg" });
+  for (let c = 0; c < BOXW.length; c++) {
+    const col = nodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
+    for (let i = 1; i < col.length; i++) {
+      const prev = pos[col[i - 1].id], cur = pos[col[i].id];
+      cur.y = Math.max(cur.y, prev.y + prev.h + 28);
+    }
+  }
+  const top = Math.min(...Object.values(pos).map((p) => p.y));
+  for (const p of Object.values(pos)) p.y += 16 - top;
+  const bottom = Math.max(...Object.values(pos).map((p) => p.y + p.h));
+  const W = COLX[COLX.length - 1] + BOXW[BOXW.length - 1] + 8;
+  const H = bottom + (hub.length ? 150 : 16);
+  const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "diagram-svg" });
   const mid = (p) => [p.x + p.w / 2, p.y + p.h / 2];
   // Power links.
   for (const L of links) {
@@ -201,11 +220,11 @@ function renderDiagram(st) {
   }
   // HUB network.
   if (hub.length) {
-    const hy = y0 + maxRow * ROWH + 150, hx = 536, hw = 270;
-    svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 52, rx: 8, class: "dnode hubbox" }));
-    svg.appendChild(icon("hub", hx + 10, hy + 9, 34));
-    svg.appendChild(el("svg:text", { x: hx + 54, y: hy + 22, class: "dtitle" }, "MATE3 + HUB"));
-    svg.appendChild(el("svg:text", { x: hx + 54, y: hy + 40, class: "dline" }, `${(st.source || {}).name || ""}`));
+    const hw = 340, hx = COLX[2] + BOXW[2] / 2 - hw / 2, hy = bottom + 80;
+    svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 64, rx: 9, class: "dnode hubbox" }));
+    svg.appendChild(icon("hub", hx + 12, hy + 12, 40));
+    svg.appendChild(el("svg:text", { x: hx + 66, y: hy + 27, class: "dtitle" }, "MATE3 + HUB"));
+    svg.appendChild(el("svg:text", { x: hx + 66, y: hy + 51, class: "dline" }, `${(st.source || {}).name || ""}`));
     hub.forEach((n, i) => {
       const p = pos[n.id];
       const tx = hx + 20 + (i + 0.5) * ((hw - 40) / hub.length);
@@ -220,15 +239,14 @@ function renderDiagram(st) {
     const g = el("svg:g", { class: "dgroup", tabindex: 0, transform: `translate(${p.x},${p.y})` });
     g.appendChild(el("svg:rect", { width: p.w, height: p.h, rx: 9, class: "dnode" }));
     if (n.status !== "info") g.appendChild(el("svg:rect", { width: 5, height: p.h - 16, x: 0, y: 8, rx: 2, fill: css(S.color) }));
-    g.appendChild(icon(n.icon, 12, 12, n.small ? 30 : 38));
-    const tx = n.small ? 50 : 58;
-    g.appendChild(el("svg:text", { x: tx, y: 20, class: "dtitle" }, n.title));
-    g.appendChild(el("svg:text", { x: tx, y: 36, class: "dcls" }, n.cls + (n.portText || "")));
-    n.lines.filter((l) => l).forEach((l, k) => g.appendChild(el("svg:text", { x: tx, y: 54 + k * 16, class: "dline" }, l)));
-    if (n.status !== "info") {
-      const t = el("svg:text", { x: p.w - 10, y: 20, "text-anchor": "end", class: "dstatus" }, `${S.icon} ${S.word}`);
-      g.appendChild(t);
-    }
+    g.appendChild(icon(n.icon, 12, PAD, 38));
+    const tx = 60;
+    let y = PAD + 18 - LINE;
+    n.titleLines.forEach((t) => g.appendChild(el("svg:text", { x: tx, y: (y += LINE), class: "dtitle" }, t)));
+    g.appendChild(el("svg:text", { x: tx, y: (y += LINE), class: "dcls" }, n.cls));
+    const statusLine = n.status !== "info" ? `${S.icon} ${S.word}` : "";
+    g.appendChild(el("svg:text", { x: tx, y: (y += LINE), class: "dstatus" }, statusLine + (n.portText ? (statusLine ? " ·" : "") + n.portText.replace(/^ ·/, "") : "")));
+    n.lines.filter((l) => l).forEach((l) => g.appendChild(el("svg:text", { x: 14, y: (y += LINE), class: "dline" }, l)));
     const tip = () => {
       const c = (st.conflicts || []).filter((x) => x.device === n.id);
       return [[null, `${n.title} (${n.cls})`], ...n.lines.filter((l) => l).map((l) => [null, l]),
@@ -244,11 +262,8 @@ function renderDiagram(st) {
   // Shorten any text that would run past its box (the tooltip keeps it whole).
   svg.querySelectorAll(".dgroup").forEach((g) => {
     const w = +g.querySelector(".dnode").getAttribute("width");
-    const status = g.querySelector(".dstatus");
-    const statusW = status ? status.getComputedTextLength() + 16 : 0;
     g.querySelectorAll("text").forEach((t) => {
-      if (t === status) return;
-      const room = w - +t.getAttribute("x") - 8 - (t.classList.contains("dtitle") ? statusW : 0);
+      const room = w - +t.getAttribute("x") - 10;
       let txt = t.textContent;
       while (txt.length > 3 && t.getComputedTextLength() > room) {
         txt = txt.slice(0, -2);

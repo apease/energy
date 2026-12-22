@@ -32,6 +32,24 @@ function fmtW(w) {
 function tickW(v) { return Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)} kW` : `${v} W`; }
 function num(w) { return w == null ? "–" : Math.round(w).toLocaleString(); }
 
+// -- theme ---------------------------------------------------------------------
+(function () {
+  const sel = $("theme");
+  sel.value = localStorage.getItem("theme") || "auto";
+  const redraw = () => {
+    if (!lastState) return;
+    renderState(lastState);
+    renderCharts();
+    if (window.loadHistory && !$("history").hidden) window.loadHistory();
+  };
+  sel.addEventListener("change", () => {
+    if (sel.value === "auto") { delete document.documentElement.dataset.theme; localStorage.removeItem("theme"); }
+    else { document.documentElement.dataset.theme = sel.value; localStorage.setItem("theme", sel.value); }
+    redraw();   // charts read their colors from the CSS variables when drawn
+  });
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+})();
+
 // -- tabs ----------------------------------------------------------------------
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-selected", x === b));

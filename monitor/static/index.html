@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OutBack system monitor</title>
 <link rel="stylesheet" href="/style.css">
+<script>
+  // Apply the saved theme before the first paint, so the page never flashes the other one.
+  (function () { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; })();
+</script>
 </head>
 <body>
 <header class="top">
@@ -20,6 +24,11 @@
     <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
   </nav>
   <div class="source"><span id="source-dot" class="dot"></span><span id="source" class="muted"></span></div>
+  <label class="theme">Theme
+    <select id="theme" aria-label="Color theme">
+      <option value="auto">Auto (system)</option><option value="light">Light</option><option value="dark">Dark</option>
+    </select>
+  </label>
 </header>
 
 <main id="system" class="tab-panel">
