@@ -22,6 +22,7 @@
     <button role="tab" aria-selected="false" data-tab="dash">Details</button>
     <button role="tab" aria-selected="false" data-tab="statements">Site statements</button>
     <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
+    <button role="tab" aria-selected="false" data-tab="sim" id="sim-tab" hidden>Simulator</button>
   </nav>
   <div class="source"><span id="source-dot" class="dot"></span><span id="source" class="muted"></span></div>
   <label class="theme">Theme
@@ -219,9 +220,51 @@
   </form>
 </main>
 
+<main id="sim" class="tab-panel" hidden>
+  <p class="banner small">This system is simulated. Changes here apply to the simulated day from the current moment on. Every fault sets the code an OutBack device puts in its MATE3 Data Stream records, and changes what the system does, just as a real fault would.</p>
+  <section class="grid2">
+    <article class="panel" aria-labelledby="sim-load-h">
+      <h2 id="sim-load-h">Household power use</h2>
+      <label class="sim-slider">How busy the household is
+        <input type="range" id="sim-usage" min="0" max="300" step="10" aria-describedby="sim-usage-d">
+        <output id="sim-usage-v" for="sim-usage"></output>
+      </label>
+      <p class="muted small" id="sim-usage-d">At 100% each device is used about as often as in a typical day: the kettle 1 to 3 times, the washer up to once. 0% leaves only the devices that run all day, like the fridge and the router. 300% means about three times as many uses as a typical day. The times and lengths of the uses are random.</p>
+      <h3 class="sub">Devices the simulated household uses</h3>
+      <div id="sim-devices" class="sim-devices"></div>
+      <div class="sim-actions"><button type="button" id="sim-reshuffle">Draw a new day of use</button><span id="sim-load-msg" class="small" role="status"></span></div>
+    </article>
+    <article class="panel" aria-labelledby="sim-rate-h">
+      <h2 id="sim-rate-h">How often faults happen</h2>
+      <label class="sim-slider">Faults per simulated day
+        <input type="range" id="sim-rate" min="0" max="24" step="1" aria-describedby="sim-rate-d">
+        <output id="sim-rate-v" for="sim-rate"></output>
+      </label>
+      <p class="muted small" id="sim-rate-d">The faults start at random times. They are shared out among the faults below by each one's likelihood. At 30 times real speed, 4 faults a day is about one every 12 minutes of real time.</p>
+      <div class="sim-actions"><button type="button" id="sim-clear">End all faults</button>
+        <button type="button" id="sim-repair">End all faults and repair damage</button><span id="sim-msg" class="small" role="status"></span></div>
+      <p class="small" id="sim-damage"></p>
+    </article>
+  </section>
+  <section class="panel" aria-labelledby="sim-active-h">
+    <h2 id="sim-active-h">Faults now <span id="sim-active-count" class="count"></span></h2>
+    <ul id="sim-active" class="alerts"></ul>
+  </section>
+  <section class="panel" aria-labelledby="sim-cat-h">
+    <div class="panel-head"><h2 id="sim-cat-h">Fault catalog</h2><span class="muted small" id="sim-family"></span></div>
+    <p class="muted small">Each fault lists events that cause it in the real world, named with SUMO terms. <b>Start</b> starts the fault with a randomly chosen cause; open a fault to start it with a particular cause.</p>
+    <div id="sim-catalog"></div>
+  </section>
+  <section class="panel" aria-labelledby="sim-log-h">
+    <h2 id="sim-log-h">Fault log</h2>
+    <div class="table-wrap"><table id="sim-log"></table></div>
+  </section>
+</main>
+
 <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
 <script src="/app.js"></script>
 <script src="/system.js"></script>
 <script src="/history.js"></script>
+<script src="/sim.js"></script>
 </body>
 </html>

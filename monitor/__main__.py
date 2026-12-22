@@ -36,6 +36,9 @@ def main(argv=None) -> int:
     ap.add_argument("--demo-truth", type=Path, metavar="JSON",
                     help="with --demo, simulate the system of this JSON configuration instead of the "
                          "monitor's own, e.g. to see the checks catch a wrong site description")
+    ap.add_argument("--faults-per-day", type=float, default=4.0, metavar="N",
+                    help="with --demo, how many faults start at random per simulated day (default 4; "
+                         "the Simulator tab changes it while the demo runs)")
     ap.add_argument("--capture", type=Path, help="with --udp, also append the stream to this file")
     ap.add_argument("--history", type=Path, help="SQLite file for the long-term history (default: the JSON "
                     "file's \"history\" key, else history.sqlite next to it; a demo uses demo_history.sqlite)")
@@ -65,7 +68,8 @@ def main(argv=None) -> int:
     elif args.replay:
         source = ReplaySource(store, args.replay, args.speed)
     else:
-        source = DemoSource(store, cfgmod.load(args.demo_truth) if args.demo_truth else cfg, args.speed)
+        source = DemoSource(store, cfgmod.load(args.demo_truth) if args.demo_truth else cfg, args.speed,
+                            faults_per_day=args.faults_per_day)
     source.start()
     analyzer.start()
     app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path, history)

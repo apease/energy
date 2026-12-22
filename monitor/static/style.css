@@ -206,3 +206,38 @@ ul.plain { list-style: none; padding-left: 0; font-family: ui-monospace, monospa
 .theme { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; }
 .theme select { font: inherit; background: var(--surface); color: var(--ink); border: 1px solid var(--border);
                 border-radius: 6px; padding: 3px 6px; }
+
+/* Simulator tab */
+.sim-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; color: var(--ink-2); }
+.sim-slider input { grid-column: 1; width: 100%; accent-color: var(--s1); }
+.sim-slider output { grid-column: 2; grid-row: 2; font-weight: 600; color: var(--ink); min-width: 4.5em; text-align: right;
+                     font-variant-numeric: tabular-nums; }
+.sim-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+.sim-devices label { display: flex; gap: 6px; align-items: baseline; font-size: 13px; }
+.sim-devices .cls { color: var(--muted); font-size: 11px; }
+.sim-group { margin-top: 10px; }
+.sim-group h3 { font-size: 13px; margin: 0 0 4px; color: var(--ink-2); }
+.sim-fault { border-bottom: 1px solid var(--grid); }
+.sim-fault summary { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(150px, 2fr) minmax(170px, 2fr) 110px 70px;
+                     gap: 10px; align-items: center; padding: 6px 0; cursor: pointer; }
+.sim-fault summary::-webkit-details-marker { display: none; }
+.sim-fault summary .t { font-weight: 600; }
+.sim-fault summary .t::before { content: "▸ "; color: var(--muted); }
+.sim-fault[open] summary .t::before { content: "▾ "; }
+.sim-fault .code, .sim-term { font-family: ui-monospace, monospace; font-size: 12px; color: var(--ink-2); }
+.sim-fault select { font: inherit; font-size: 12px; background: var(--page); color: var(--ink); border: 1px solid var(--border);
+                    border-radius: 6px; padding: 2px 4px; }
+.sim-fault.unavailable summary { color: var(--muted); }
+.sim-fault.active summary .t { color: var(--critical); }
+.sim-body { padding: 0 0 10px 16px; font-size: 13px; }
+.sim-body p { margin: 4px 0; color: var(--ink-2); }
+.sim-causes { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+.sim-causes li { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; padding: 6px 8px;
+                 border: 1px solid var(--border); border-radius: 8px; }
+.sim-terms { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.sim-term { background: var(--grid); border-radius: 4px; padding: 0 5px; }
+button.small { font-size: 12px; padding: 2px 10px; }
+@media (max-width: 900px) { .sim-fault summary { grid-template-columns: 1fr 1fr; } }
+.sim-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 12px; }
+.sim-fault .code { overflow-wrap: anywhere; }
+#sim-log th, #sim-log td { text-align: left; }

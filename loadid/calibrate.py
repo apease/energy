@@ -34,7 +34,10 @@ USES = {
 
 
 def random_scenario(inv: Inventory, rng: np.random.Generator, day: str = "2026-01-15",
-                    hours: int = 18) -> Dict:
+                    hours: int = 18, intensity: float = 1.0) -> Dict:
+    """A random day of use.  ``intensity`` scales how often each device is used:
+    0 leaves only the always-on and cycling loads, 2 doubles the uses on average.
+    At 1 the draws are the same as before the setting existed."""
     start = dt.datetime.fromisoformat(f"{day}T06:00:00")
     events = []
     for dev in inv.devices:
@@ -42,7 +45,11 @@ def random_scenario(inv: Inventory, rng: np.random.Generator, day: str = "2026-0
         if p.profile not in USES:
             continue
         lo_n, hi_n, (h0, h1) = USES[p.profile]
-        for _ in range(int(rng.integers(lo_n, hi_n + 1))):
+        if intensity == 1.0:
+            uses = int(rng.integers(lo_n, hi_n + 1))
+        else:
+            uses = int(rng.poisson(max(0.0, intensity) * (lo_n + hi_n) / 2.0))
+        for _ in range(uses):
             lo_s, hi_s = p.session_range()
             hi_s = min(hi_s, 4 * 3600)
             secs = float(rng.uniform(lo_s, lo_s + 0.5 * (hi_s - lo_s)))

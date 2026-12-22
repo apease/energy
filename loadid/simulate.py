@@ -88,7 +88,7 @@ def _device_trace(dev: Device, t0: float, n: int, step: float, events: List[Tupl
             put(a, b, rated[0])
             surge(a, rated[0])
         elif p.profile == "ModulatedElectronicLoadProfile":
-            i, j = int((a - t0) / step), min(int((b - t0) / step), n)
+            i, j = max(int((a - t0) / step), 0), min(int((b - t0) / step), n)
             if j > i:
                 walk = np.cumsum(rng.normal(0, 0.02, j - i))
                 ripple = np.clip(1 + 0.15 * np.sin(np.arange(j - i) / 40.0) + walk - walk.mean(), 0.6, 1.4)

@@ -50,6 +50,42 @@ The history is kept in a SQLite file:
 
 The demo writes its own `demo_history.sqlite` with 400 simulated days, so the charts have something to show. The page says when a period includes simulated data. `*.sqlite` files are ignored by git.
 
+## The Simulator tab (demo only)
+
+With `--demo`, a **Simulator** tab controls the simulated system. Its changes apply from the current moment to the end of the simulated day.
+
+- **Household power use.**
+  - A slider sets how busy the household is, from 0% to 300%. At 100%, each device is used about as often as on a typical day. At 0%, only the devices that run all day are left, such as the fridge and the router.
+  - Checkboxes take devices out of use.
+  - **Draw a new day of use** draws different random times and lengths for the uses.
+- **How often faults happen.**
+  - A slider sets the number of faults per simulated day, from 0 to 24. The default is 4, and `--faults-per-day N` sets it at start-up.
+  - Each fault's likelihood (Never, Low, Normal, High) shares that rate out among the faults.
+  - Buttons end all faults, or end them and also repair lasting damage.
+- **Faults now** lists the active faults with their causes, and the **Fault log** records when each fault started and ended.
+- **Fault catalog.** Every fault mode in the OutBack documentation of the MATE3 Data Stream is listed, 26 in all:
+  - the inverter error bits, warning bits, and error modes 90 to 92, in both the FX/FXR and the Radian versions (the two disagree on bits 16 and 64);
+  - the charge controller fault bits, including the two that only the FLEXmax 100 and Extreme report;
+  - loss of the Data Stream, and records with bad checksums.
+
+  **Start** starts a fault with a random cause. Opening a fault lets you start it with a particular cause.
+
+A fault sets its code in the records, and it also changes what the system does:
+
+- an inverter with a shorted output stops supplying the loads;
+- a high VOC fault stops the charge controller and raises the array voltage it reports;
+- AC input faults start the generator.
+
+Each fault lists two to four real-world causes, named with SUMO terms. Some examples:
+
+- rats chewing through a branch circuit (`Rat`, `Chewing`, `ShortCircuit`) cause a shorted output;
+- hail cracking panels until an arc forms (`Hailing`, `ElectricArc`) trips the arc-fault detector wired to the controller's fault input;
+- thermal runaway causing a battery fire (`Fire`, `BatteryManagementSystem`) causes a low-battery fault. The battery monitor then reads 60 °C.
+
+Some causes add effects of their own, such as snow on the panels. Some leave lasting damage, such as stolen or hail-cracked panels: the array produces less after the fault ends, until you repair it.
+
+The catalog is in `data/fault_catalog.json`. Every fault's SUMO attribute matches the one `data/datastream_codes.csv` gives its code, and every SUMO term it uses is defined in SUMO or `kif/EnergySystems.kif`. `tests/test_faults.py` checks both, and checks that every fault raises its alert for both inverter families.
+
 ## Keeping your own system private
 
 Put your own `site.json`, `site.kif` and history in a directory that `.gitignore` excludes (this repository ignores `mySystem/`), and run:
@@ -178,7 +214,8 @@ Default per-cell voltage limits are: LiFePO4 2.50–3.65 V, flooded lead-acid 1.
 
 | Module | Does |
 |---|---|
-| `sources.py` | UDP listener, log replay, and the demo system. The demo simulates household loads with `loadid.simulate`, a solar curve with clouds, a battery, and an automatic generator start. At 13:30 it injects a battery over-voltage and at 16:00 an inverter sensor warning. |
+| `sources.py` | UDP listener, log replay, and the demo system. The demo simulates household loads with `loadid.simulate`, a solar curve with clouds, a battery, an automatic generator start, and the faults that `faults.py` starts. It writes FX, FXR or Radian inverter records, according to the equipment list. |
+| `faults.py` | Fault injection for the demo, from `data/fault_catalog.json`: random faults at the rate and likelihoods the Simulator tab sets, faults started by hand, and lasting damage |
 | `records.py` | Full decoding of FX/FXR, Radian, FLEXmax and FLEXnet DC records with the MATE3 code tables |
 | `store.py` | Thread-safe buffer of the last 26 hours, with per-second power summaries |
 | `analysis.py` | Every 15 s, runs `loadid` over the last 3 hours. It refits the DC-to-AC line over the whole stored day, at most every 10 minutes. |

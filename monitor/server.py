@@ -150,7 +150,8 @@ class App:
         snap = dict(snap or {})
         devices = snap.pop("devices", {})
         return {"site": self.cfg["site"], "now": self.store.now(), "snapshot": snap, "devices": devices,
-                "source": {"name": self.source.name, "status": self.source.status, **info},
+                "source": {"name": self.source.name, "status": self.source.status,
+                           "simulated": hasattr(self.source, "control_state"), **info},
                 "analysis": ana, "analysis_error": self.analyzer.error,
                 "alerts": active, "alert_history": self.log.history[:50],
                 "equipment": self.cfg["equipment"], "loads": self.cfg["loads"],
@@ -160,6 +161,25 @@ class App:
                 "limits": {"pv_rated_w": cfgmod.pv_rated_w(self.cfg),
                            "battery_kwh": float(self.cfg["equipment"]["battery"].get("capacity_ah", 0))
                            * float(self.cfg["equipment"]["battery"].get("nominal_v", 0)) / 1000}}
+
+    def sim_control(self, body: Dict) -> Dict:
+        """Apply one control-panel action to the demo, and return its new state."""
+        src = self.source
+        if not hasattr(src, "control_state"):
+            raise ValueError("the simulator control panel works only with --demo")
+        action = body.get("action")
+        if action == "faults":
+            src.engine.configure(body.get("faults_per_day"), body.get("likelihood"))
+        elif action == "loads":
+            src.set_loads(body.get("usage"), body.get("disabled"), bool(body.get("reshuffle")))
+        elif action == "inject":
+            cause = body.get("cause")
+            src.inject(str(body.get("fault")), None if cause is None else int(cause))
+        elif action == "clear":
+            src.engine.clear(body.get("fault"), src.t, bool(body.get("repair")))
+        else:
+            raise ValueError(f"unknown action {action!r}")
+        return src.control_state()
 
     def profiles(self):
         return [{"sumo_class": p.sumo_class, "profile": p.profile,
@@ -196,6 +216,10 @@ def make_handler(app: App):
             q = parse_qs(url.query)
             if url.path == "/api/state":
                 return self._json(app.state())
+            if url.path == "/api/sim":
+                if not hasattr(app.source, "control_state"):
+                    return self._json({"error": "not a simulated system"}, 404)
+                return self._json(app.source.control_state())
             if url.path == "/api/history":
                 minutes = float(q.get("minutes", ["240"])[0])
                 return self._json(app.store.history(minutes))
@@ -244,10 +268,12 @@ def make_handler(app: App):
 
         def do_POST(self):
             path = urlparse(self.path).path
-            if path not in ("/api/config", "/api/site-kif"):
+            if path not in ("/api/config", "/api/site-kif", "/api/sim"):
                 return self._send(404, b"not found", "text/plain")
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                if path == "/api/sim":
+                    return self._json(app.sim_control(body))
                 if path == "/api/site-kif":
                     out = app.save_site_kif(body.get("text", ""), bool(body.get("apply_with_errors")),
                                             bool(body.get("dry_run")))

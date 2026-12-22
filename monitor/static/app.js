@@ -58,6 +58,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   if (b.dataset.tab === "statements" && window.loadStatements) window.loadStatements();
   if (b.dataset.tab === "dash") renderCharts();
   if (b.dataset.tab === "history" && window.loadHistory) window.loadHistory();
+  if (b.dataset.tab === "sim" && window.loadSim) window.loadSim();
   if (lastState) renderState(lastState);
 }));
 document.querySelectorAll(".range button").forEach((b) => b.addEventListener("click", () => {

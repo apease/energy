@@ -1,0 +1,362 @@
+{
+  "about": "Every fault, warning and error mode that an OutBack inverter (FX, FXR, Radian) or charge controller (FLEXmax, MX60) reports in the MATE3 Data Stream, plus two failures of the data link itself. Each entry gives the code that is set, what the simulated system does while it lasts, and real-world events that cause it, named with SUMO terms. Codes are from data/datastream_codes.csv (OutBack, MATE3 Data Stream); the SUMO attribute is the one EnergySystems.kif gives the code.",
+  "faults": [
+    {
+      "id": "low_vac_output", "group": "Inverter errors", "title": "Low AC output voltage",
+      "outback": "Low Vac Output", "sumo": "LowACOutputVoltageFault",
+      "codes": {"all": [{"field": "error", "bit": 1}]},
+      "meaning": "The inverter cannot hold its AC output voltage up, usually because the load is more than it can supply.",
+      "minutes": [2, 10],
+      "effects": {"ac_out_v": 98},
+      "causes": [
+        {"text": "Sand jams the well pump's impeller. The stalled motor draws its locked-rotor current and pulls the output voltage down.",
+         "sumo": ["WellPump", "ElectricMotor"]},
+        {"text": "The oven, a kettle and an air conditioner start at the same time and overload the inverter.",
+         "sumo": ["ElectricOven", "ElectricKettle", "AirConditioner"]},
+        {"text": "During a heat wave, the inverter's transformer overheats in an unventilated equipment shed and its output sags.",
+         "sumo": ["Heating", "PowerInverter"]}
+      ]
+    },
+    {
+      "id": "stacking", "group": "Inverter errors", "title": "Stacking error",
+      "outback": "Stacking Error", "sumo": "StackingFault",
+      "codes": {"all": [{"field": "error", "bit": 2}]},
+      "meaning": "The inverters that share the load cannot agree which one is the master, so they stop.",
+      "minutes": [10, 60],
+      "effects": {"inverter_off": true},
+      "causes": [
+        {"text": "After a repair, the stacking cable goes back into the wrong HUB port, so no inverter is the master.",
+         "sumo": ["Repairing", "Cable"]},
+        {"text": "A rodent chews through the communication cable between the stacked inverters.",
+         "sumo": ["Rodent", "Chewing", "Cable"]},
+        {"text": "A firmware update resets an inverter to a slave role.",
+         "sumo": ["Installing", "PowerInverter"]}
+      ]
+    },
+    {
+      "id": "over_temp", "group": "Inverter errors", "title": "Inverter over-temperature",
+      "outback": "Over Temp", "sumo": "OverTemperatureFault",
+      "codes": {"all": [{"field": "error", "bit": 4}]},
+      "meaning": "A part of the inverter (transformer, output transistors or capacitors) is above its limit, so the inverter stops until it cools.",
+      "minutes": [15, 45],
+      "effects": {"inverter_off": true},
+      "causes": [
+        {"text": "Birds build a nest in the inverter's air intake.", "sumo": ["Bird", "Nest"]},
+        {"text": "Dust from a dust storm clogs the inverter's heat sink.", "sumo": ["DustStorm", "HeatSink"]},
+        {"text": "A nearby forest fire heats the equipment room.", "sumo": ["ForestFire", "Heating"]}
+      ]
+    },
+    {
+      "id": "low_battery", "group": "Inverter errors", "title": "Low battery",
+      "outback": "Low Battery", "sumo": "LowBatteryVoltageFault",
+      "codes": {"all": [{"field": "error", "bit": 8}]},
+      "meaning": "The battery has stayed below the inverter's low-battery cut-out for 5 minutes, so the inverter stops supplying the loads.",
+      "minutes": [20, 90],
+      "effects": {"inverter_off": true, "vb": "low"},
+      "causes": [
+        {"text": "Snow covers the panels for days, so the bank runs down.",
+         "sumo": ["Snowing", "Snow", "PhotovoltaicArray"], "effects": {"pv_scale": 0.05}},
+        {"text": "The generator runs out of fuel during a long cloudy spell.",
+         "sumo": ["EngineGenerator", "DieselFuel"], "effects": {"gen": "block"}, "needs": ["generator"]},
+        {"text": "Thermal runaway in a lithium cell starts a battery fire, and the battery's management system disconnects the bank.",
+         "sumo": ["Fire", "LithiumIonBattery", "BatteryManagementSystem", "OverTemperatureProtection"],
+         "effects": {"batt_temp_c": 60}},
+        {"text": "Thieves steal some of the panels. The array produces less from then on.",
+         "sumo": ["Stealing", "SolarPanel"], "damage": {"pv_scale": 0.5}}
+      ]
+    },
+    {
+      "id": "phase_loss", "group": "Inverter errors", "title": "Phase loss",
+      "outback": "Phase Loss", "sumo": "PhaseLossFault",
+      "codes": {"FX": [{"field": "error", "bit": 16}], "Radian": [{"field": "warning", "bit": 64}]},
+      "meaning": "An inverter told to connect to the AC source finds no source, or a different one, on its input. FX and FXR report it as an error, Radian as a warning.",
+      "minutes": [5, 30],
+      "needs": ["generator"],
+      "effects": {"gen": "run", "ac_drop": true},
+      "causes": [
+        {"text": "A windstorm drops a tree branch on the generator's feeder and breaks one conductor.",
+         "sumo": ["Windstorm", "Tree", "Falling", "PowerCable"]},
+        {"text": "A generator fire burns through one of its output conductors.", "sumo": ["Fire", "EngineGenerator"]},
+        {"text": "One pole of the generator's output breaker trips.", "sumo": ["CircuitBreaker", "EngineGenerator"]}
+      ]
+    },
+    {
+      "id": "high_battery", "group": "Inverter errors", "title": "High battery",
+      "outback": "High Battery", "sumo": "HighBatteryVoltageFault",
+      "codes": {"all": [{"field": "error", "bit": 32}]},
+      "meaning": "The battery voltage is above the inverter's high-battery cut-out. The inverter stops while it stays there.",
+      "minutes": [3, 15],
+      "effects": {"inverter_off": true, "vb": "high"},
+      "causes": [
+        {"text": "A nearby lightning strike damages the charge controller's regulation, so it keeps charging a full battery.",
+         "sumo": ["LightningStrike", "VoltageSpike", "SolarChargeController"]},
+        {"text": "The battery's management system opens its contactor while the controller is charging, and the voltage jumps.",
+         "sumo": ["BatteryManagementSystem", "CellOverVoltageProtection"]},
+        {"text": "Someone chooses a lead-acid charge profile for a lithium iron phosphate bank.",
+         "sumo": ["Installing", "LithiumIronPhosphateBattery", "LeadAcidBattery"]}
+      ]
+    },
+    {
+      "id": "shorted_output", "group": "Inverter errors", "title": "Shorted output",
+      "outback": "Shorted Output", "sumo": "ShortedOutputFault",
+      "codes": {"all": [{"field": "error", "bit": 64}]},
+      "meaning": "The output current went above the inverter's surge limit, as in a short circuit, so it shut down.",
+      "minutes": [5, 60],
+      "effects": {"inverter_off": true},
+      "causes": [
+        {"text": "Rats chew through the insulation of a branch circuit in the attic and short it.",
+         "sumo": ["Rat", "Chewing", "Wire", "ShortCircuit"]},
+        {"text": "Flood water reaches an outdoor outlet.",
+         "sumo": ["Flooding", "ElectricalOutlet", "Wetting", "ShortCircuit"]},
+        {"text": "During a renovation, a nail is driven through a power cable inside a wall.",
+         "sumo": ["Impacting", "PowerCable", "ShortCircuit"]}
+      ]
+    },
+    {
+      "id": "backfeed", "group": "Inverter errors", "title": "AC backfeed",
+      "outback": "Backfeed", "sumo": "ACBackfeedFault",
+      "codes": {"all": [{"field": "error", "bit": 128}]},
+      "meaning": "Something other than the inverter, or its own AC input source, is driving the inverter's output.",
+      "minutes": [5, 30],
+      "effects": {"inverter_off": true},
+      "causes": [
+        {"text": "During a storm, a portable generator is plugged into a house outlet with a double-ended cord.",
+         "sumo": ["Storm", "Generator", "Plug", "ElectricalOutlet"]},
+        {"text": "A transfer switch is wired wrong after maintenance.", "sumo": ["Maintaining", "SwitchDevice"]},
+        {"text": "A second array's grid-tie inverter is connected to the backup loads panel.",
+         "sumo": ["PowerInverter", "DistributionBoard"]}
+      ]
+    },
+    {
+      "id": "comm_fault", "group": "Inverter errors", "title": "Communication fault",
+      "outback": "Comm Fault (Radian) / Comm Error (FX, FXR)", "sumo": "CommunicationErrorWarning",
+      "codes": {"FX": [{"field": "warning", "bit": 64}], "Radian": [{"field": "error", "bit": 16}]},
+      "meaning": "Nothing has come from the system controller or the HUB bus for too long. Radian reports it as an error, FX and FXR as a warning.",
+      "minutes": [5, 30],
+      "effects": {},
+      "causes": [
+        {"text": "A lightning surge enters the HUB network cable and damages a port.",
+         "sumo": ["LightningStrike", "VoltageSpike", "SurgeProtector"]},
+        {"text": "A mouse chews the network cable to the HUB.", "sumo": ["Mouse", "Chewing", "Cable"]},
+        {"text": "Condensation corrodes the cable's connector.", "sumo": ["Condensing", "Corrosion"]}
+      ]
+    },
+    {
+      "id": "freq_high", "group": "Inverter warnings", "title": "AC input frequency high",
+      "outback": "AC Input Freq High", "sumo": "ACInputFrequencyHighWarning",
+      "codes": {"all": [{"field": "warning", "bit": 1}]},
+      "meaning": "The AC source's frequency is above the inverter's acceptance range.",
+      "minutes": [2, 10],
+      "needs": ["generator"],
+      "effects": {"gen": "run"},
+      "causes": [
+        {"text": "The generator's governor fails and the engine overspeeds.", "sumo": ["EngineGenerator", "Malfunctioning"]},
+        {"text": "The well pump stops suddenly and the generator's engine overshoots.", "sumo": ["WellPump", "EngineGenerator"]}
+      ]
+    },
+    {
+      "id": "freq_low", "group": "Inverter warnings", "title": "AC input frequency low",
+      "outback": "AC Input Freq Low", "sumo": "ACInputFrequencyLowWarning",
+      "codes": {"all": [{"field": "warning", "bit": 2}]},
+      "meaning": "The AC source's frequency is below the inverter's acceptance range.",
+      "minutes": [2, 10],
+      "needs": ["generator"],
+      "effects": {"gen": "run"},
+      "causes": [
+        {"text": "The oven and the battery charger together overload the generator, and its engine slows.",
+         "sumo": ["ElectricOven", "EngineGenerator"]},
+        {"text": "Water in the fuel starves the engine.", "sumo": ["Fuel", "Gasoline", "EngineGenerator"]}
+      ]
+    },
+    {
+      "id": "vac_high", "group": "Inverter warnings", "title": "AC input voltage high",
+      "outback": "Input Vac High", "sumo": "ACInputVoltageHighWarning",
+      "codes": {"all": [{"field": "warning", "bit": 4}]},
+      "meaning": "The AC source's voltage is above the inverter's acceptance range.",
+      "minutes": [2, 10],
+      "needs": ["generator"],
+      "effects": {"gen": "run", "ac_in_v": 137},
+      "causes": [
+        {"text": "The generator's voltage regulator fails.", "sumo": ["VoltageRegulator", "Malfunctioning"]},
+        {"text": "A lightning surge comes in on the generator's feeder.", "sumo": ["LightningStrike", "VoltageSpike"]}
+      ]
+    },
+    {
+      "id": "vac_low", "group": "Inverter warnings", "title": "AC input voltage low",
+      "outback": "Input Vac Low", "sumo": "ACInputVoltageLowWarning",
+      "codes": {"all": [{"field": "warning", "bit": 8}]},
+      "meaning": "The AC source's voltage is below the inverter's acceptance range.",
+      "minutes": [2, 15],
+      "needs": ["generator"],
+      "effects": {"gen": "run", "ac_in_v": 100},
+      "causes": [
+        {"text": "The generator is connected through a long, thin extension cable.", "sumo": ["PowerCable"]},
+        {"text": "The well pump's starting current pulls the generator's voltage down.", "sumo": ["WellPump", "EngineGenerator"]},
+        {"text": "The generator's output terminals are corroded.", "sumo": ["Corrosion", "Rust"]}
+      ]
+    },
+    {
+      "id": "buy_amps", "group": "Inverter warnings", "title": "Input current above the input size",
+      "outback": "Buy Amps > Input size", "sumo": "InputCurrentLimitExceededWarning",
+      "codes": {"all": [{"field": "warning", "bit": 16}]},
+      "meaning": "The current taken from the AC source is above the input limit set in the inverter.",
+      "minutes": [2, 15],
+      "needs": ["generator"],
+      "effects": {"gen": "run", "buy_a_min": 55},
+      "causes": [
+        {"text": "The charger runs at full rate while the oven runs on generator power.", "sumo": ["ElectricOven", "InverterCharger"]},
+        {"text": "An electric vehicle charger is plugged in while the generator runs.", "sumo": ["ElectricVehicleCharger"]}
+      ]
+    },
+    {
+      "id": "temp_sensor", "group": "Inverter warnings", "title": "Temperature sensor failed",
+      "outback": "Temp Sensor Failed", "sumo": "TemperatureSensorFailureWarning",
+      "codes": {"all": [{"field": "warning", "bit": 32}]},
+      "meaning": "An internal temperature sensor gives a reading outside its valid range.",
+      "minutes": [10, 60],
+      "effects": {},
+      "causes": [
+        {"text": "Condensation in a cold shed corrodes the sensor's connector.", "sumo": ["Condensing", "Corrosion", "Thermistor"]},
+        {"text": "A lightning surge damages the sensor.", "sumo": ["LightningStrike", "Thermistor"]}
+      ]
+    },
+    {
+      "id": "fan_failure", "group": "Inverter warnings", "title": "Fan failure",
+      "outback": "Fan Failure", "sumo": "FanFailureWarning",
+      "codes": {"all": [{"field": "warning", "bit": 128}]},
+      "meaning": "The inverter is hot enough to need its fan, but the fan is not turning.",
+      "minutes": [10, 60],
+      "effects": {},
+      "causes": [
+        {"text": "A spider's nest jams the fan.", "sumo": ["Spider", "Nest", "ElectricFan"]},
+        {"text": "Dust and pollen wear out the fan's bearings.", "sumo": ["Pollen", "DustStorm", "ElectricFan"]}
+      ]
+    },
+    {
+      "id": "inverter_error", "group": "Inverter modes", "title": "Inverter error",
+      "outback": "Inverter Error (mode 90)", "sumo": "PowerSystemFaultAttribute",
+      "codes": {"all": [{"field": "mode", "value": 90}]},
+      "meaning": "The inverter has stopped with an internal error.",
+      "minutes": [15, 90],
+      "effects": {"inverter_off": true},
+      "causes": [
+        {"text": "A lightning strike destroys the inverter's output transistors.", "sumo": ["LightningStrike", "VoltageSpike", "Transistor"]},
+        {"text": "During heavy rain, water from a roof leak gets into the inverter.", "sumo": ["HeavyRaining", "Wetting", "PowerInverter"]}
+      ]
+    },
+    {
+      "id": "ags_error", "group": "Inverter modes", "title": "Generator start error",
+      "outback": "AGS Error (mode 91)", "sumo": null,
+      "codes": {"all": [{"field": "mode", "value": 91}]},
+      "meaning": "The automatic generator start asked the generator to run and it did not.",
+      "minutes": [20, 120],
+      "needs": ["generator"],
+      "effects": {"gen": "block"},
+      "causes": [
+        {"text": "A fire breaks out in the generator, and its engine stops.", "sumo": ["Fire", "Smoke", "EngineGenerator"]},
+        {"text": "The generator's starting battery is dead after a freezing night.", "sumo": ["Freezing", "Battery", "EngineGenerator"]},
+        {"text": "The generator is out of fuel.", "sumo": ["DieselFuel", "Fuel", "AutomaticGeneratorStartController"]}
+      ]
+    },
+    {
+      "id": "comm_error_mode", "group": "Inverter modes", "title": "Communication error",
+      "outback": "Comm Error (mode 92)", "sumo": "CommunicationErrorWarning",
+      "codes": {"all": [{"field": "mode", "value": 92}]},
+      "meaning": "The inverter reports a communication error as its operating mode.",
+      "minutes": [5, 30],
+      "effects": {},
+      "causes": [
+        {"text": "A squirrel chews through the cable between the HUB and the inverter.", "sumo": ["Squirrel", "Chewing", "Cable"]},
+        {"text": "A fuse blows and the HUB loses power.", "sumo": ["Fuse"]}
+      ]
+    },
+    {
+      "id": "cc_fault_input", "group": "Charge controller faults", "title": "Fault input active",
+      "outback": "Fault Input Active (FLEXmax 100 and Extreme only)", "sumo": null,
+      "codes": {"all": [{"field": "cc_fault", "bit": 8}]},
+      "meaning": "An external device wired to the controller's fault input has stopped it. Only the FLEXmax 100 and FLEXmax Extreme report this code.",
+      "minutes": [15, 90],
+      "effects": {"cc_off": true},
+      "causes": [
+        {"text": "During a house fire, a firefighter presses the array's rapid-shutdown switch.", "sumo": ["Fire", "SafetyDevice"]},
+        {"text": "Hail cracks panels, an arc forms at a damaged connector, and the arc-fault detector trips. The array produces less from then on.",
+         "sumo": ["Hailing", "Hailstone", "SolarPanel", "ElectricArc"], "damage": {"pv_scale": 0.7}}
+      ]
+    },
+    {
+      "id": "cc_over_temp", "group": "Charge controller faults", "title": "Controller over-temperature",
+      "outback": "Over Temperature (FLEXmax 100 and Extreme only)", "sumo": "OverTemperatureFault",
+      "codes": {"all": [{"field": "cc_fault", "bit": 16}]},
+      "meaning": "The controller is above its temperature limit and reduces its output. Only the FLEXmax 100 and FLEXmax Extreme report this code.",
+      "minutes": [15, 60],
+      "effects": {"pv_scale": 0.3},
+      "causes": [
+        {"text": "During a heat wave, the controller is mounted in the afternoon sun.", "sumo": ["Heating", "SolarChargeController"]},
+        {"text": "A bird's nest blocks the controller's vents.", "sumo": ["Bird", "Nest"]}
+      ]
+    },
+    {
+      "id": "cc_shorted_sensor", "group": "Charge controller faults", "title": "Shorted battery temperature sensor",
+      "outback": "Shorted battery sensor", "sumo": "ShortedBatteryTemperatureSensorFault",
+      "codes": {"all": [{"field": "cc_fault", "bit": 32}]},
+      "meaning": "The resistance of the remote battery temperature sensor is below its minimum, as if its leads were shorted, so the controller stops charging.",
+      "minutes": [20, 120],
+      "effects": {"cc_off": true},
+      "causes": [
+        {"text": "A rodent chews through the sensor's cable and shorts its conductors.", "sumo": ["Rodent", "Chewing", "Cable", "ShortCircuit"]},
+        {"text": "The sensor's cable is crushed when a battery is moved during maintenance.", "sumo": ["Maintaining", "Cable"]}
+      ]
+    },
+    {
+      "id": "cc_too_hot", "group": "Charge controller faults", "title": "Controller too hot",
+      "outback": "Too hot", "sumo": "OverTemperatureFault",
+      "codes": {"all": [{"field": "cc_fault", "bit": 64}]},
+      "meaning": "The controller has stopped charging because it is too hot.",
+      "minutes": [15, 60],
+      "effects": {"cc_off": true},
+      "causes": [
+        {"text": "Heat from a nearby forest fire.", "sumo": ["ForestFire", "Heating"]},
+        {"text": "Dust from a dust storm clogs the controller's heat sink.", "sumo": ["DustStorm", "HeatSink"]}
+      ]
+    },
+    {
+      "id": "cc_high_voc", "group": "Charge controller faults", "title": "Array voltage too high",
+      "outback": "High VOC", "sumo": "HighArrayVoltageFault",
+      "codes": {"all": [{"field": "cc_fault", "bit": 128}]},
+      "meaning": "The array's open-circuit voltage is above the controller's maximum, so it stops to protect itself.",
+      "minutes": [10, 45],
+      "effects": {"cc_off": true, "pv_v": 158},
+      "causes": [
+        {"text": "On a very cold, clear morning, the panels' open-circuit voltage rises above the controller's maximum.",
+         "sumo": ["Freezing", "ClearWeather", "PhotovoltaicArray"]},
+        {"text": "After hail damage, replacement panels with a higher voltage are wired into the same string.",
+         "sumo": ["Hailing", "Repairing", "SolarPanel"]}
+      ]
+    },
+    {
+      "id": "stream_lost", "group": "Data link", "title": "MATE3 Data Stream lost",
+      "outback": "(no records)", "sumo": null,
+      "codes": {},
+      "meaning": "The monitor stops receiving MATE3 records. This is not an OutBack code: the monitor raises it when records stop arriving.",
+      "minutes": [15, 40],
+      "effects": {"stream": "stop"},
+      "causes": [
+        {"text": "During a thunderstorm, the power cuts out to the network switch between the MATE3 and the monitor.", "sumo": ["Thunderstorm"]},
+        {"text": "A squirrel chews the Ethernet cable.", "sumo": ["Squirrel", "Chewing", "Cable"]},
+        {"text": "The MATE3 freezes and needs a restart.", "sumo": ["Malfunctioning"]}
+      ]
+    },
+    {
+      "id": "stream_corrupt", "group": "Data link", "title": "Corrupted records",
+      "outback": "(bad checksums)", "sumo": null,
+      "codes": {},
+      "meaning": "Records arrive with wrong checksums and are dropped. This is not an OutBack code: the monitor raises it when more than 1% of records fail their checksum.",
+      "minutes": [15, 40],
+      "effects": {"stream": "corrupt"},
+      "causes": [
+        {"text": "Interference from a nearby lightning strike.", "sumo": ["LightningStrike"]},
+        {"text": "Someone uses an arc welder in the workshop next to the network cable.", "sumo": ["ArcWelder", "ElectricArc"]}
+      ]
+    }
+  ]
+}
