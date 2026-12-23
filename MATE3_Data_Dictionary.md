@@ -428,10 +428,10 @@ Rules include:
 | 70 °C, fan-on 60 °C, fan off ⊢ `FanFailureWarning` | Proved |
 | Same at 50 °C (negative control) | Not proved (timeout), as it should be |
 | Sensor reading 300 °C, valid −40 to 150 °C ⊢ `TemperatureSensorFailureWarning` | Proved |
-| *Section 12, fault causes (2026-12-22, Vampire 30 s, FOF, with `ElectricalEngineering.kif`):* | |
+| *Section 12, fault causes (sumo 2.4.5, Vampire, 30 s unless noted, with `ElectricalEngineering.kif`; `tests/test_prover_section12.py`):* | |
 | Short circuit through an inverter's output conductor ⊢ `ShortedOutputFault` criterion | Proved |
 | Same short through another wire (negative control) | Not proved (timeout), as it should be |
-| Rat's `Chewing` that `causes` that short, inverter in the fault ⊢ the chewing is a `faultCausedBy` cause | Proved |
+| Rat's `Chewing` that `causes` that short, inverter in the fault ⊢ the chewing is a `faultCausedBy` cause | Proved (120 s: see type guards below) |
 | Same chewing without `causes` (negative control) | Not proved (timeout), as it should be |
 | `faultCausedBy` a short ⊢ not `InvertingMode` | Proved |
 | Short through a charger's temperature sensor cable ⊢ `ShortedBatteryTemperatureSensorFault` | Proved |
@@ -445,12 +445,14 @@ Rules include:
 | Battery on `Fire` ⊢ its BMS in `OverTemperatureProtection` | Proved |
 | `Heating` of an over-temperature inverter, and a `ForestFire` that `causes` the heating ⊢ both are causes | Proved |
 | `typicalFaultCause Chewing BulkChargeStage` (not a fault or warning) | Inconsistent, so it is flagged |
+| ∀ device, state and process with those types: `faultCausedBy` ⊢ `deviceState` | Proved |
 | The modal event rules (possibilities) | Not tested: the FOF and TFF translations drop `modalAttribute` |
 | 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
 
 Two sigma-rs behaviours shaped how the rules are written:
 - **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.
 - **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
+- **Type guards (sumo 2.4.5).** Every translated rule now applies only to arguments of the types its relations declare. A rule about `(faultCausedBy ?D ?F ?P)` fires only when ?D is provably a `Device`, ?F a `DeviceStateAttribute` and ?P a `Process`. Universally quantified test conjectures must therefore state those types. Facts whose type follows only through a long subclass chain need more time: the rat test proves in 120 s, because `Chewing` is a `Process` only by way of `BodyMotion` and `Motion`. Under 2.4.1, both proved in 30 s without these changes.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
 
 **Contradiction audit (`sumo audit`).** The first audit (2026-12-20) sampled all 158 sentences the file had then. The second (2026-12-20 to 21) covered all 362 sentences of the current file, including the battery-chemistry, battery-management, load-profile and fault-criteria sections. It ran against full SUMO plus `ApplianceLoadProfiles.kif`, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). No run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
