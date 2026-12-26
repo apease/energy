@@ -15,10 +15,11 @@ cd ~/workspace/energy
 python -m monitor --config examples/site.json --demo          # simulated system, 30x real time
 python -m monitor --config examples/site.json --site-kif examples/site.kif --demo   # equipment from SUO-KIF
 python -m monitor --config examples/site.json --udp 57027     # live MATE3 Data Stream
+python -m monitor --config examples/site.json --http 192.168.1.64   # live, polled from the MATE3's web status page
 python -m monitor --config examples/site.json --replay /media/sdcard/*.CSV --speed 60
 ```
 
-Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the load recognizer looks at, default 3) and `--analysis-interval` (seconds between recognitions, default 15) options change the defaults. For the live stream, set the MATE3's Data Stream target to this computer's address and port under LOCK > Settings > MATE3 > Data Stream. `--capture stream.tsv` also records the stream for later replay.
+Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the load recognizer looks at, default 3) and `--analysis-interval` (seconds between recognitions, default 15) options change the defaults. `--http HOST` polls the MATE3's web status page (`Dev_status.cgi`, data dictionary §3.6) every `--poll` seconds (default 2) and rebuilds Data Stream records from each reply, so it needs no setting on the MATE3; FX, FXR, FLEXmax/MX60 and FLEXnet DC are mapped (not yet the Radian), and a charge mode the page leaves blank is shown as "Not reported". For the live stream, set the MATE3's Data Stream target to this computer's address and port under LOCK > Settings > MATE3 > Data Stream. `--capture stream.tsv` also records the stream for later replay.
 
 ## The System view
 

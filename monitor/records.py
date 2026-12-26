@@ -16,6 +16,9 @@ CODES: Dict[str, Dict[int, str]] = {}
 with open(ROOT / "data" / "datastream_codes.csv", newline="") as fh:
     for row in csv.DictReader(fh):
         CODES.setdefault(row["table"], {})[int(row["code"])] = row["meaning"]
+# Not a Data Stream code: the MATE3's web status page sometimes leaves the
+# charge controller's mode blank (sources.HTTPSource).
+CODES["CC_MODE"].setdefault(15, "Not reported")
 
 
 def bits(table: str, value: int) -> List[str]:

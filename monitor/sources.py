@@ -75,6 +75,117 @@ class UDPSource(Source):
             self.status = f"receiving on UDP port {self.port}"
 
 
+# Text the MATE3's Dev_status.cgi uses, mapped to the Data Stream's codes
+# (data/datastream_codes.csv).  The web page words some modes differently from
+# the code tables, so both spellings are listed.
+_INV_MODE = {"inverter off": 0, "off": 0, "search": 1, "inverter on": 2, "inverting": 2, "charge": 3,
+             "charging": 3, "bulk": 3, "absorb": 3, "silent": 4, "float": 5, "equalize": 6, "eq": 6,
+             "charger off": 7, "support": 8, "sell enabled": 9, "selling": 9, "pass-through": 10,
+             "pass thru": 10, "passthru": 10, "inverter error": 90, "error": 90, "ags error": 91,
+             "comm error": 92}
+_AC_MODE = {"no ac": 0, "ac drop": 1, "drop": 1, "ac use": 2, "use": 2}
+_CC_MODE = {"silent": 0, "float": 1, "bulk": 2, "absorb": 3, "equalize": 4, "eq": 4}
+#: Not a Data Stream code: the web page left the charge mode blank (records.py names it).
+CC_MODE_NOT_REPORTED = 15
+
+
+def _bits(names, table: str) -> int:
+    from .records import CODES
+    want = {str(n).strip().lower() for n in names or [] if str(n).strip().lower() not in ("none", "")}
+    return sum(code for code, meaning in CODES.get(table, {}).items() if meaning.lower() in want)
+
+
+def _num(x, default=0.0) -> float:
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return default
+
+
+def dev_status_records(js: Dict) -> List[List[str]]:
+    """Data Stream records (with checksums) rebuilt from one Dev_status.cgi reply,
+    so they go through the same decoding as the UDP stream (data dictionary 3.6)."""
+    out = []
+    for p in (js.get("devstatus") or {}).get("ports") or []:
+        dev = str(p.get("Dev", "")).upper()
+        port = int(_num(p.get("Port")))
+        g = lambda key: p.get(key, p.get(key + "_L1", p.get(key + "_L2")))   # FXR keys carry _L1/_L2
+        if dev in ("FX", "FXR"):
+            vin = max(_num(g("VAC_in")), _num(g("VAC1_in")), _num(g("VAC2_in")))
+            f = [f"{port:02d}", "2" if dev == "FX" else "5",
+                 f"{min(99, round(_num(g('Inv_I')))):02d}", f"{min(99, round(_num(g('Chg_I')))):02d}",
+                 f"{min(99, round(_num(g('Buy_I')))):02d}", f"{min(999, round(vin)):03d}",
+                 f"{min(999, round(_num(g('VAC_out')))):03d}", f"{min(99, round(_num(g('Sell_I')))):02d}",
+                 f"{_INV_MODE.get(str(p.get('INV_mode', '')).strip().lower(), 0):02d}",
+                 f"{_bits(p.get('Error'), 'FX_ERROR'):03d}",
+                 f"{_AC_MODE.get(str(p.get('AC_mode', '')).strip().lower(), 0):02d}",
+                 f"{round(_num(p.get('Batt_V')) * 10) % 1000:03d}", "000",
+                 f"{_bits(p.get('Warn'), 'FX_WARNING'):03d}"]
+        elif dev == "CC":
+            out_i = _num(p.get("Out_I"))
+            f = [f"{port:02d}", "3", "00", f"{min(99, int(out_i)):02d}", f"{min(99, round(_num(p.get('In_I')))):02d}",
+                 f"{min(999, round(_num(p.get('In_V')))):03d}", f"{min(999, round(_num(p.get('Out_kWh')) * 10)):03d}",
+                 str(int(round((out_i % 1) * 10)) % 10), "00", f"{_bits(p.get('Error'), 'CC_FAULT'):03d}",
+                 f"{_CC_MODE.get(str(p.get('CC_mode', '')).strip().lower(), CC_MODE_NOT_REPORTED):02d}",
+                 f"{round(_num(p.get('Batt_V')) * 10) % 1000:03d}", f"{min(9999, round(_num(p.get('Out_AH')))):04d}",
+                 "000"]
+        elif dev == "FNDC":
+            amps = {c: _num(p.get(f"Shunt_{c}_I")) for c in "ABC"}
+            enabled = set(p.get("Enabled") or [])
+            status = (1 if p.get("CHG_parms_met") else 0) | sum(
+                bit for c, bit in (("A", 8), ("B", 16), ("C", 32)) if amps[c] < 0)
+            temp = re.match(r"\s*(-?\d+)", str(p.get("Batt_temp", "")))
+            f = [f"{port:02d}", "4"] + [f"{min(9999, round(abs(amps[c]) * 10)):04d}" for c in "ABC"] + \
+                ["00", "00000", f"{round(_num(p.get('Batt_V')) * 10) % 1000:03d}",
+                 f"{min(100, round(_num(p.get('SOC')))):03d}",
+                 "".join("0" if c in enabled else "1" for c in "ABC"), f"{status:02d}",
+                 f"{int(temp.group(1)) + 10:02d}" if temp else "99"]
+        else:
+            continue          # Radian and others: not mapped yet
+        out.append(_ck(f))
+    return out
+
+
+class HTTPSource(Source):
+    """Polls the MATE3's web status page (Dev_status.cgi), which needs no setting
+    on the MATE3, and feeds the readings in as Data Stream records."""
+
+    def __init__(self, store: Store, host: str, interval: float = 2.0, capture: Optional[Path] = None):
+        super().__init__(store)
+        self.host = host if "://" in host else f"http://{host}"
+        self.url = self.host.rstrip("/") + "/Dev_status.cgi?&Port=0"
+        self.interval, self.capture = interval, capture
+        self.name = f"MATE3 web status at {self.host.split('://', 1)[1]}"
+
+    def run(self) -> None:
+        import json
+        import urllib.request
+        fh = open(self.capture, "a") if self.capture else None
+        self.status = "connecting"
+        fails = 0
+        while True:
+            t_poll = time.time()
+            try:
+                with urllib.request.urlopen(self.url, timeout=10) as r:
+                    js = json.loads(r.read().decode("utf-8", errors="replace"))
+                recs = dev_status_records(js)
+                now = dt.datetime.now()
+                t = math.floor(_ts(now))
+                for f in recs:
+                    self.store.add(t, f)
+                if fh and recs:
+                    fh.write(f"{now.isoformat(timespec='milliseconds')}\t" +
+                             "".join(f"<{','.join(f)}>" for f in recs) + "\n")
+                    fh.flush()
+                gw = (js.get("devstatus") or {}).get("Gateway_Type", "MATE3")
+                self.status = f"polling {gw} every {self.interval:g} s ({len(recs)} devices)"
+                fails = 0
+            except Exception as exc:                       # keep polling through outages
+                fails += 1
+                self.status = f"cannot reach {self.url} ({exc.__class__.__name__}; {fails} tries)"
+            time.sleep(max(0.2, self.interval - (time.time() - t_poll)) if fails == 0 else min(30, 2 * fails))
+
+
 def read_rows(paths: List[Path]) -> Iterator[Tuple[float, List[str]]]:
     """(time, fields) from SD-card CSV logs or Data Stream captures, in file order."""
     for path in paths:

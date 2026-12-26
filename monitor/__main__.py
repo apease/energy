@@ -2,6 +2,7 @@
 
 Sources (pick one):
   --udp [PORT]        live MATE3 Data Stream (default port 57027)
+  --http HOST         live readings polled from the MATE3's web status page
   --replay FILE ...   SD-card logs or Data Stream captures, replayed --speed times faster
   --demo              a simulated system built from the configuration (default)
 
@@ -19,7 +20,7 @@ from . import config as cfgmod
 from .analysis import Analyzer
 from .history import History
 from .server import App, load_site, serve
-from .sources import DemoSource, ReplaySource, UDPSource
+from .sources import DemoSource, HTTPSource, ReplaySource, UDPSource
 from .store import Store
 
 
@@ -32,6 +33,8 @@ def main(argv=None) -> int:
     src = ap.add_mutually_exclusive_group()
     src.add_argument("--udp", type=int, nargs="?", const=57027, metavar="PORT")
     src.add_argument("--replay", type=Path, nargs="+", metavar="FILE")
+    src.add_argument("--http", metavar="HOST", help="poll the MATE3's web status page (Dev_status.cgi) at "
+                     "HOST, e.g. 192.168.1.64; needs no Data Stream setting on the MATE3")
     src.add_argument("--demo", action="store_true")
     ap.add_argument("--demo-truth", type=Path, metavar="JSON",
                     help="with --demo, simulate the system of this JSON configuration instead of the "
@@ -39,7 +42,9 @@ def main(argv=None) -> int:
     ap.add_argument("--faults-per-day", type=float, default=4.0, metavar="N",
                     help="with --demo, how many faults start at random per simulated day (default 4; "
                          "the Simulator tab changes it while the demo runs)")
-    ap.add_argument("--capture", type=Path, help="with --udp, also append the stream to this file")
+    ap.add_argument("--capture", type=Path, help="with --udp or --http, also append the records to this file "
+                    "(replayable with --replay)")
+    ap.add_argument("--poll", type=float, default=2.0, help="with --http, seconds between polls (default 2)")
     ap.add_argument("--history", type=Path, help="SQLite file for the long-term history (default: the JSON "
                     "file's \"history\" key, else history.sqlite next to it; a demo uses demo_history.sqlite)")
     ap.add_argument("--speed", type=float, default=30.0, help="replay/demo speed-up (default 30)")
@@ -55,7 +60,7 @@ def main(argv=None) -> int:
         kif_path = args.config.parent / json.loads(args.config.read_text())["site_kif"]
     store = Store(cfg)
     raw = json.loads(args.config.read_text())
-    demo = not (args.udp or args.replay)
+    demo = not (args.udp or args.replay or args.http)
     hist_path = args.history or (args.config.parent / raw["history"] if raw.get("history") and not demo
                                  else args.config.parent / ("demo_history.sqlite" if demo else "history.sqlite"))
     history = History(hist_path)
@@ -65,6 +70,8 @@ def main(argv=None) -> int:
     analyzer = Analyzer(store, cfg, args.window_h, args.analysis_interval, base_dir=args.config.parent)
     if args.udp:
         source = UDPSource(store, args.udp, capture=args.capture)
+    elif args.http:
+        source = HTTPSource(store, args.http, args.poll, capture=args.capture)
     elif args.replay:
         source = ReplaySource(store, args.replay, args.speed)
     else:

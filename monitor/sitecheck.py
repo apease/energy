@@ -118,6 +118,17 @@ def check(cfg: Dict, store, sd=None) -> List[Dict]:
     assigned = assign_ports(eq, seen_ports)
     stand_in = {i: p for i, p in assigned.items() if p != _declared_port(eq, i)}
     taken = {p: i for i, p in stand_in.items()}
+    # A matched inverter is checked for its model like one described with its port.
+    for inv in eq.get("inverters") or []:
+        port = stand_in.get(inv["id"])
+        d = seen_ports.get(port) if port is not None else None
+        want = inv.get("model")
+        if d and d["kind"] == "inverter" and MODEL_OF_RECORD.get(d.get("model")) != want:
+            got = MODEL_OF_RECORD.get(d.get("model"))
+            out.append(_c(f"{inv['id']}:model", f"{inv['id']} is a different inverter model",
+                          f"The description says {inv['id']} is an {want}; the inverter the MATE3 reports "
+                          f"(on port {port}, the only one) sends {d.get('model')} records, so it is an {got}.",
+                          f"(reportsOnHubPort MATE3 {port} {got})", cite(inv["id"], "class"), device=inv["id"]))
     for port, d in sorted(seen_ports.items()):
         if port in declared:
             continue
