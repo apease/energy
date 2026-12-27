@@ -60,7 +60,19 @@ USED = {"instance": 2, "hubPort": 2, "ratedContinuousPower": 2, "nominalVoltage"
         "suppliesPowerTo": 2, "acInputSource": 2, "monitoredBattery": 2, "shuntChannelMeasures": 3,
         "electricalLoadOf": 2, "systemPart": 2, "maximumArrayVoltage": 2, "stackedWith": 2,
         "statePowerRange": 4, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
-        "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2}
+        "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2,
+        "chargeStageTargetVoltage": 3, "lowBatteryCutOutVoltage": 2, "lowBatteryCutInVoltage": 2,
+        "highBatteryCutOutVoltage": 2}
+STAGE_NAMES = {"BulkChargeStage": "bulk", "AbsorbChargeStage": "absorb", "FloatChargeStage": "float",
+               "EqualizeChargeStage": "equalize"}
+#: Recommended charge voltages per cell (low, high), as in EnergySystems.kif section 8
+#: (recommendedChargeStageVoltagePerCell).
+RECOMMENDED_V_PER_CELL = {
+    "LithiumIronPhosphateBattery": {"absorb": (3.55, 3.60), "float": (3.30, 3.35)},
+    "LeadAcidWetBattery": {"absorb": (2.40, 2.45), "float": (2.25, 2.30), "equalize": (2.58, 2.67)},
+    "AbsorbentGlassMatBattery": {"float": (2.25, 2.30)},
+    "GelBattery": {"float": (2.175, 2.175)},
+}
 IGNORED_HEADS = {"documentation", "comment", "format", "relatedInternalConcept"}
 
 
@@ -595,8 +607,96 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
         if role(d) == "other" and d not in load_of:
             sd.unused.append({"line": cls[d][1].line, "text": cls[d][1].text,
                               "why": f"{cls[d][0]} is not a device the monitor shows"})
+    _charge_settings(sd, facts, eq, src)
     sd.equipment = eq
     return sd
+
+
+def _charge_settings(sd: "SiteDescription", facts: Dict, eq: Dict, src) -> None:
+    """Chargers' stage voltages and inverters' battery cut-outs, checked against
+    the battery: its chemistry's recommended voltages per cell (section 8) and
+    the cell limits given for it."""
+    chargers = {i["id"]: i for i in (eq["inverters"] + eq["charge_controllers"])}
+    for st in facts.get("chargeStageTargetVoltage", []):
+        dev, stage, val = st.form[1], st.form[2], st.form[3]
+        v = _measure(val, {"Volt": 1.0})
+        if dev not in chargers:
+            sd.issues.append(_issue("error", "chargeStageTargetVoltage of something that is not a charger",
+                                    st.text, st.line))
+            continue
+        if stage not in STAGE_NAMES or v is None:
+            sd.issues.append(_issue("error", "chargeStageTargetVoltage needs a charge stage and (MeasureFn N Volt)",
+                                    st.text, st.line))
+            continue
+        chargers[dev].setdefault("targets", {})[STAGE_NAMES[stage]] = v
+        src(dev, f"target:{STAGE_NAMES[stage]}", st)
+    invs = {i["id"]: i for i in eq["inverters"]}
+    for rel, key in (("lowBatteryCutOutVoltage", "low_cutout_v"), ("lowBatteryCutInVoltage", "low_cutin_v"),
+                     ("highBatteryCutOutVoltage", "high_cutout_v")):
+        for st in facts.get(rel, []):
+            dev, v = st.form[1], _measure(st.form[2], {"Volt": 1.0})
+            if dev not in invs or v is None:
+                sd.issues.append(_issue("error", f"{rel} needs an inverter and (MeasureFn N Volt)", st.text, st.line))
+                continue
+            invs[dev][key] = v
+            src(dev, key, st)
+    bat = eq.get("battery") or {}
+    n, chem = bat.get("cells_in_series"), bat.get("chemistry")
+    if not n:
+        return
+    rec = RECOMMENDED_V_PER_CELL.get(chem, {})
+    # The cell limits given for the battery, else the chemistry's defaults (config.CELL_LIMITS).
+    defaults = cfgmod.CELL_LIMITS.get(chem, (None, None, None))
+    vmax = bat.get("max_cell_v") or defaults[1]
+    vmin = bat.get("min_cell_v") or defaults[0]
+    name = re.sub(r"([a-z])([A-Z])", r"\1 \2", chem or "battery").replace(" Battery", "")
+    for dev, item in chargers.items():
+        for stage, v in (item.get("targets") or {}).items():
+            per = v / n
+            cite = sd.cite(dev, f"target:{stage}") + sd.cite(bat["id"], "cells_in_series")
+            if vmax and stage != "equalize" and per > vmax + 0.005:
+                sd.issues.append(_issue("error", f"{dev}'s {stage} voltage is above the battery's limit",
+                                        f"{v:g} V is {per:.3f} V per cell over {n} cells, above the {vmax:g} V per "
+                                        f"cell maximum given for {bat['id']}.", None,
+                                        cite + sd.cite(bat["id"], "max_cell_v")))
+                continue
+            if stage == "equalize" and chem not in cfgmod.EQUALIZABLE:
+                sd.issues.append(_issue("info", f"{dev} has an equalize setting",
+                                        f"{v:g} V; a {name} battery must never be equalized (only an "
+                                        "EqualizableBattery is), so this setting should never be used.", None, cite))
+                continue
+            lo_hi = rec.get(stage)
+            if not lo_hi:
+                continue
+            lo, hi = lo_hi
+            # Makers often float lithium a little above the generic range, so float is given more room.
+            above = 0.15 if stage == "float" else 0.05
+            if per < lo - 0.02:
+                sd.issues.append(_issue("warning", f"{dev}'s {stage} voltage is low for {name}",
+                                        f"{v:g} V is {per:.3f} V per cell over {n} cells; {name} is {stage}ed at "
+                                        f"{lo:g}–{hi:g} V per cell ({lo * n:.1f}–{hi * n:.1f} V)."
+                                        + (" Charging from this charger may never fill the battery."
+                                           if stage == "absorb" else ""), None, cite))
+            elif per > hi + above:
+                sd.issues.append(_issue("warning", f"{dev}'s {stage} voltage is high for {name}",
+                                        f"{v:g} V is {per:.3f} V per cell over {n} cells; {name} is {stage}ed at "
+                                        f"{lo:g}–{hi:g} V per cell ({lo * n:.1f}–{hi * n:.1f} V).", None, cite))
+    for dev, inv in invs.items():
+        lo_out, lo_in, hi_out = inv.get("low_cutout_v"), inv.get("low_cutin_v"), inv.get("high_cutout_v")
+        if lo_out and lo_in and lo_in <= lo_out:
+            sd.issues.append(_issue("error", f"{dev}'s low-battery cut-in is not above its cut-out",
+                                    f"cut-out {lo_out:g} V, cut-in {lo_in:g} V", None,
+                                    sd.cite(dev, "low_cutout_v") + sd.cite(dev, "low_cutin_v")))
+        if lo_out and vmin and lo_out < vmin * n:
+            sd.issues.append(_issue("warning", f"{dev} cuts out below the battery's minimum",
+                                    f"{dev} keeps inverting down to {lo_out:g} V, below the {vmin * n:.1f} V "
+                                    f"({vmin:g} V per cell) given for {bat['id']}: its BMS would disconnect first.",
+                                    None, sd.cite(dev, "low_cutout_v") + sd.cite(bat["id"], "min_cell_v")))
+        if hi_out and vmax and hi_out > vmax * n:
+            sd.issues.append(_issue("warning", f"{dev} cuts out above the battery's maximum",
+                                    f"{dev} allows up to {hi_out:g} V, above the {vmax * n:.1f} V ({vmax:g} V per "
+                                    f"cell) given for {bat['id']}.", None,
+                                    sd.cite(dev, "high_cutout_v") + sd.cite(bat["id"], "max_cell_v")))
 
 
 def _rank(c: str, load_classes: set) -> int:

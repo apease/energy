@@ -95,6 +95,22 @@ def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Option
             out.append(_a(f"bms{what}", "warning", f"Battery {what} current near the BMS limit",
                           f"{abs(amps):.0f} A; limit {lim:.0f} A."))
 
+    # The inverters' own battery cut-outs (from the site description).
+    for inv in eq.get("inverters") or []:
+        lo, hi = inv.get("low_cutout_v"), inv.get("high_cutout_v")
+        if vb and lo:
+            if vb <= lo:
+                out.append(_a(f"{inv['id']}:lowcut", "serious", f"{inv['id']} at its low-battery cut-out",
+                              f"The battery is at {vb:.1f} V; {inv['id']} stops inverting at {lo:g} V "
+                              f"(and restarts at {inv.get('low_cutin_v', lo):g} V)."))
+            elif vb < lo + 1.0:
+                out.append(_a(f"{inv['id']}:lowcut", "warning", f"Battery near {inv['id']}'s low-battery cut-out",
+                              f"{vb:.1f} V; {inv['id']} stops inverting at {lo:g} V."))
+        if vb and hi and vb > hi - 0.5:
+            out.append(_a(f"{inv['id']}:highcut", "serious" if vb >= hi else "warning",
+                          f"Battery {'at' if vb >= hi else 'near'} {inv['id']}'s high-battery cut-out",
+                          f"{vb:.1f} V; {inv['id']} stops inverting at {hi:g} V."))
+
     rated_inv = sum(float(i.get("rated_w") or 0) for i in eq.get("inverters") or [])
     load = snap.get("load_w")
     if rated_inv and load and load > rated_inv:

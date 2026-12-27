@@ -140,3 +140,23 @@ def test_a_shunt_described_on_the_battery_cable(shunt_a, verdict):
         assert found == []
     else:
         assert found and found[0]["title"] == f"Shunt A reads like the {verdict}, not the battery"
+
+
+def test_charge_settings_are_checked_against_the_battery():
+    text = SITE_KIF + """
+(chargeStageTargetVoltage FM80 AbsorbChargeStage (MeasureFn 54.8 Volt))
+(chargeStageTargetVoltage FXR1 AbsorbChargeStage (MeasureFn 57.6 Volt))
+(chargeStageTargetVoltage FXR1 FloatChargeStage (MeasureFn 55.2 Volt))
+(chargeStageTargetVoltage FXR1 EqualizeChargeStage (MeasureFn 56.4 Volt))
+(lowBatteryCutOutVoltage FXR1 (MeasureFn 50.0 Volt))
+(lowBatteryCutInVoltage FXR1 (MeasureFn 51.2 Volt))
+(highBatteryCutOutVoltage FXR1 (MeasureFn 60.0 Volt))
+"""
+    sd = sitekif.read_site(text)
+    titles = {i["title"]: i for i in sd.issues}
+    assert "FM80's absorb voltage is low for Lithium Iron Phosphate" in titles      # 3.425 V per cell
+    assert not any(t.startswith("FXR1's absorb") or t.startswith("FXR1's float") for t in titles)
+    assert titles["FXR1 has an equalize setting"]["severity"] == "info"
+    assert "FXR1 cuts out above the battery's maximum" in titles                       # 60 V > 16 x 3.65 V
+    inv = sd.equipment["inverters"][0]
+    assert inv["targets"] == {"absorb": 57.6, "float": 55.2, "equalize": 56.4} and inv["low_cutout_v"] == 50.0
