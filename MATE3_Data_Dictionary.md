@@ -337,7 +337,7 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Warnings (8) | `PowerSystemWarningAttribute`: AC input frequency high/low, AC input voltage high/low, input current limit exceeded, temperature sensor failure, communication error, fan failure |
 | OutBack products | `OutBackPower` (a `Corporation`) as the `manufacturer` of `OutBackMATE3`, `OutBackFLEXmax`, `OutBackMX60`, `OutBackFLEXnetDC`, `OutBackFXInverter`, `OutBackFXRInverter`, `OutBackRadianInverter` |
 | Fault causes (section 12) | `faultCausedBy` (a device, its fault or warning, and the process that caused it), `typicalFaultCause` (a process class that can cause a fault or warning); where causes act: `acOutputConductor`, `communicationCable`, `temperatureSensorCable`, `faultInputDevice`, `generatorStartCommanded` |
-| Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
+| Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`, `peakPowerRange`, `stateDurationRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
 
 Rules include:
 

@@ -178,3 +178,17 @@ def test_high_battery_cut_in_and_rebulk_are_checked():
     titles = {i["title"] for i in sitekif.read_site(bad).issues}
     assert "FXR1's high-battery cut-in is above its cut-out" in titles
     assert "FM80's rebulk voltage is not below its float voltage" in titles
+
+
+def test_peak_power_and_state_duration_are_read():
+    sd = sitekif.read_site('(instance F Refrigerator) (electricalLoadOf F S) (statePowerRange F "compressor" 50 75) '
+                           '(peakPowerRange F 500 650) (stateDurationRange F "compressor" 12 20)')
+    f = next(l for l in sd.loads if l["id"] == "F")
+    assert f["peak_w"] == [500, 650] and f["durations_s"] == {"compressor": [720, 1200]}
+    assert not [i for i in sd.issues if i["severity"] == "error"]
+    assert "Peak power range upside down" in _titles("(instance F Refrigerator) (electricalLoadOf F S) "
+                                                     "(peakPowerRange F 650 500)")
+    assert 'Refrigerator has no state "humming"' in _titles(
+        '(instance F Refrigerator) (electricalLoadOf F S) (stateDurationRange F "humming" 1 2)')
+    assert "Duration range upside down or negative" in _titles(
+        '(instance F Refrigerator) (electricalLoadOf F S) (stateDurationRange F "compressor" 20 12)')

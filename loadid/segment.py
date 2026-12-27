@@ -26,6 +26,11 @@ class Segment:
         return max(self.end - self.start, 1e-6)
 
 
+#: How far a coarse AC-side reading must stand above the new plateau to count
+#: as a start-up surge (about two whole-ampere steps at 120 V).
+AC_SURGE_MIN_W = 250.0
+
+
 def median_filter(w: np.ndarray, k: int = 5) -> np.ndarray:
     if k <= 1 or len(w) < k:
         return w.copy()
@@ -69,6 +74,7 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
     else:
         thr = np.full(len(t), float(threshold_w))
     wf = median_filter(w, filter_k)
+    ac = series.ac_w
 
     segs: List[Segment] = []
     state = {"start": 0, "peak": None, "gap": False}
@@ -98,10 +104,16 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
             pending = []
         if len(pending) >= confirm:
             j = pending[0]
-            # The raw sample at the edge may hold a start-up surge.
+            # The raw sample at the edge may hold a start-up surge; the AC side
+            # sometimes catches one that a DC-derived series misses.
             lo = max(state["start"], j - 2)
             raw_peak = float(np.max(w[lo:j + 2]))
             new_level = float(np.median(w[pending[1:] + [i]]))
+            if ac is not None:
+                # Whole-ampere AC readings round up by a step or two; only a clear spike counts.
+                ac_peak = float(np.max(ac[lo:j + 2]))
+                if ac_peak - new_level > AC_SURGE_MIN_W:
+                    raw_peak = max(raw_peak, ac_peak)
             peak = None
             if new_level > level and raw_peak - new_level > 0.5 * (new_level - level) + threshold_w:
                 peak = raw_peak

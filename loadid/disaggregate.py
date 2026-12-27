@@ -9,7 +9,10 @@ beam search.  Each hypothesis is scored by
   that are not listed, explains the plateau's mean power;
 * the cost of the switching events it needs: turning a device on costs more
   for a rarely used device, several devices switching at the same moment is
-  unlikely, and a start-up surge is evidence for a motor turning on;
+  unlikely, and a start-up surge is evidence for a motor turning on.  For a
+  device whose own surge was measured (``peak_w``), a surge of that size is
+  strong evidence that it started, and a start with no surge, or a surge of
+  quite another size, is evidence against;
 * how plausible the time each device spends in each state is, against the
   profile's duration range.
 
@@ -44,6 +47,11 @@ class Settings:
     stage_change_cost: float = 0.3
     rare_state_cost: float = 2.0
     surge_bonus: float = 1.0
+    # For a device with its own measured start-up surge (peakPowerRange):
+    surge_match_bonus: float = 2.5  # a surge of its size at the step it starts on
+    missing_surge_cost: float = 20.0  # no surge (or a far smaller one) where it would start
+    wrong_surge_cost: float = 1.5   # a far larger surge: another device's start
+    surge_tolerance: float = 0.4    # how far outside the measured range still matches
     short_stay_cost: float = 2.0
     long_stay_cost: float = 3.0
     hazard: float = 0.5             # cost per mean state duration spent in a state
@@ -175,8 +183,22 @@ class Recognizer:
                 var += self.ripple_var[d]          # a TV's draw drifts with the picture
         return self.cfg.edge_weight * (-0.5 * (dp - pred) ** 2 / var - 0.5 * math.log(var))
 
+    def _surge_fit(self, d: int, seg: Segment, prev: Optional[Segment]) -> Optional[str]:
+        """For a device with a measured surge starting at ``seg``: "match" if the
+        step's surge has its size, "missing" if there is none or a far smaller
+        one, "larger" if there is a far larger one (another device starting),
+        None if the data cannot tell (no device surge, a gap before the step)."""
+        peak = self.devs[d].profile.peak
+        if peak is None or prev is None or seg.gap_before:
+            return None
+        surge = 0.0 if seg.peak_w is None else seg.peak_w - prev.mean_w   # other loads cancel, as in _edge
+        tol = self.cfg.surge_tolerance
+        if surge < peak[0] * (1 - tol):
+            return "missing"
+        return "match" if surge <= peak[1] * (1 + tol) else "larger"
+
     def _transition(self, h: _Hyp, changes: Sequence[Tuple[int, int]], seg: Segment,
-                    first: bool = False) -> float:
+                    first: bool = False, prev: Optional[Segment] = None) -> float:
         cost = 0.0
         cfg = self.cfg
         surge_used = False
@@ -184,7 +206,15 @@ class Recognizer:
             s_old = h.states[d]
             if s_old == 0:
                 c = 0.5 if (first and self.cheap_start[d]) else self.devs[d].profile.activation_cost
-                if self.motor[d] and seg.peak_w is not None and not surge_used:
+                fit = None if first else self._surge_fit(d, seg, prev)
+                if fit == "match" and not surge_used:
+                    c -= cfg.surge_match_bonus
+                    surge_used = True
+                elif fit == "missing":
+                    c += cfg.missing_surge_cost
+                elif fit == "larger":
+                    c += cfg.wrong_surge_cost
+                elif fit is None and self.motor[d] and seg.peak_w is not None and not surge_used:
                     c -= cfg.surge_bonus
                     surge_used = True
             elif s_new == 0:
@@ -323,7 +353,7 @@ class Recognizer:
                 for bi, h in enumerate(beams[-1]):
                     for changes in self._candidates(h, seg):
                         st, du, se = self._apply(h, changes, seg.duration)
-                        sc = (h.score - self._transition(h, changes, seg)
+                        sc = (h.score - self._transition(h, changes, seg, prev=segs[k - 1])
                               + self._fit(*self._sums(st), seg) + self._edge(h, st, seg, segs[k - 1])
                               - self._stay_penalty(st, du, se, seg))
                         old = pool.get(st)

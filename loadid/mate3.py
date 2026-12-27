@@ -123,6 +123,9 @@ class PowerSeries:
     res: np.ndarray                    # resolution of each sample, watts
     notes: List[str] = field(default_factory=list)
     dc_fit: Optional[Tuple[float, float]] = None   # (efficiency, offset W) when DC data was used
+    #: The AC-side load when ``w`` holds DC-derived values.  It is coarse but
+    #: catches start-up surges the shunt's reading can miss.
+    ac_w: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         if np.isscalar(self.res):
@@ -267,7 +270,7 @@ def _combine(samples: Dict[float, Dict[Tuple[str, int], Record]], dc: Optional[D
     res[usable] = np.maximum(eff * dcr[usable], 1.0)
     notes.append(f"DC shunt {dc.shunt} ({dc.measures}): AC load = {eff:.3f} x DC + {off:.0f} W, {how}; "
                  f"fine DC values on {100 * usable.mean():.0f}% of samples")
-    return PowerSeries(t_a, w, res, notes, (float(eff), float(off)))
+    return PowerSeries(t_a, w, res, notes, (float(eff), float(off)), ac_a)
 
 
 def _put(samples: Dict, t: float, rec: Record) -> None:

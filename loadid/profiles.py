@@ -41,6 +41,9 @@ class DeviceProfile:
     sources: List[str] = field(default_factory=list)
     session: Tuple[float, float] = (0.0, 0.0)
     forward_only: bool = False
+    #: The start-up surge measured on this particular device (peakPowerRange); when
+    #: given, its presence and size are evidence for or against the device starting.
+    peak: Optional[Tuple[float, float]] = None
 
     def session_range(self) -> Tuple[float, float]:
         """Total time out of the off state in one use."""
@@ -108,6 +111,9 @@ def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inven
 
     ``states`` optionally narrows a state's power range to the measured or
     rated power of that particular device, which sharpens recognition a lot.
+    ``durations_s`` likewise narrows how long a spell in a state lasts
+    (seconds), and ``peak_w`` gives the device's own start-up surge, e.g.
+    ``"durations_s": {"compressor": [600, 1200]}, "peak_w": [600, 1000]``.
     ``always_on`` overrides the profile.  ``baseline_w`` is the range of the
     small loads that are not listed; it is estimated from the data if omitted.
     ``dc_shunt`` names the FLEXnet DC shunt that measures the inverter, e.g.
@@ -121,13 +127,21 @@ def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inven
         base = profiles[cls]
         states = []
         overrides = d.get("states", {})
+        spells = d.get("durations_s", {})
         for s in base.states:
             lo, hi = overrides.get(s.name, (s.lo, s.hi))
-            states.append(StateSpec(s.name, float(lo), float(hi), s.min_s, s.max_s, s.rare))
+            mn, mx = spells.get(s.name, (s.min_s, s.max_s))
+            states.append(StateSpec(s.name, float(lo), float(hi), float(mn), float(mx), s.rare))
+        session = base.session
+        if spells and base.session != (0.0, 0.0):
+            # A one-state device's use is one spell; its measured spell bounds the use too.
+            if len(states) == 1 or all(s.rare for s in states[1:]):
+                session = (states[0].min_s, states[0].max_s)
+        peak = tuple(float(x) for x in d["peak_w"]) if d.get("peak_w") else None
         prof = DeviceProfile(base.sumo_class, base.profile, states, base.standby,
                              base.surge_ratio, base.activation_cost,
-                             bool(d.get("always_on", base.always_on)), base.sources, base.session,
-                             base.forward_only)
+                             bool(d.get("always_on", base.always_on)), base.sources, session,
+                             base.forward_only, peak)
         devices.append(Device(d["id"], prof, d.get("label", "")))
     bl = data.get("baseline_w")
     return Inventory(data.get("site", "PowerSystem"),

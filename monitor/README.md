@@ -178,7 +178,11 @@ Instead of the Equipment tab's JSON list, the site can be described with the ter
 (instance KitchenFridge Refrigerator)
 (electricalLoadOf KitchenFridge HomeSystem)
 (statePowerRange KitchenFridge "compressor" 130 170)
+(peakPowerRange KitchenFridge 600 900)
+(stateDurationRange KitchenFridge "compressor" 15 30)
 ```
+
+`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. The recognizer treats a measured surge as near-decisive: a start with no surge of that size is put down to another device.
 
 Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or edit it on the **Site statements** tab:
 

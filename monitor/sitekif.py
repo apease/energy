@@ -59,7 +59,7 @@ USED = {"instance": 2, "hubPort": 2, "ratedContinuousPower": 2, "nominalVoltage"
         "ratedChargeCapacity": 2, "cellsInSeries": 2, "panelCount": 2, "panelRatedPower": 2,
         "suppliesPowerTo": 2, "acInputSource": 2, "monitoredBattery": 2, "shuntChannelMeasures": 3,
         "electricalLoadOf": 2, "systemPart": 2, "maximumArrayVoltage": 2, "stackedWith": 2,
-        "statePowerRange": 4, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
+        "statePowerRange": 4, "stateDurationRange": 4, "peakPowerRange": 3, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
         "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2,
         "chargeStageTargetVoltage": 3, "lowBatteryCutOutVoltage": 2, "lowBatteryCutInVoltage": 2,
         "highBatteryCutOutVoltage": 2, "highBatteryCutInVoltage": 2, "rebulkVoltage": 2}
@@ -556,6 +556,29 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
             continue
         ranges.setdefault(d, {})[s_name] = [lo, hi]
         src(d, f"state:{s_name}", st)
+    durations: Dict[str, Dict[str, list]] = {}
+    for st in facts.get("stateDurationRange", []):
+        d, s_name, lo, hi = st.form[1], _string(st.form[2]), _num(st.form[3]), _num(st.form[4])
+        if not isinstance(d, str) or s_name is None or lo is None or hi is None:
+            sd.issues.append(_issue("error", "stateDurationRange needs a device, a \"state\" and two numbers "
+                                    "of minutes", st.text, st.line))
+            continue
+        if lo > hi or lo < 0:
+            sd.issues.append(_issue("error", "Duration range upside down or negative", st.text, st.line))
+            continue
+        durations.setdefault(d, {})[s_name] = [lo * 60.0, hi * 60.0]
+        src(d, f"duration:{s_name}", st)
+    peaks: Dict[str, list] = {}
+    for st in facts.get("peakPowerRange", []):
+        d, lo, hi = st.form[1], _num(st.form[2]), _num(st.form[3])
+        if not isinstance(d, str) or lo is None or hi is None:
+            sd.issues.append(_issue("error", "peakPowerRange needs a device and two numbers", st.text, st.line))
+            continue
+        if lo > hi:
+            sd.issues.append(_issue("error", "Peak power range upside down", st.text, st.line))
+            continue
+        peaks[d] = [lo, hi]
+        src(d, "peak", st)
     profiles = lprofiles.load_profiles()
     for d in names:
         r = role(d)
@@ -576,6 +599,15 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
                     sd.issues.append(_issue("error", f"{cls[d][0]} has no state \"{s}\"",
                                             f"Its states are: {', '.join(sorted(known))}", None, sd.cite(d, f"state:{s}")))
                 dev["states"] = {s: v for s, v in ranges[d].items() if s not in bad}
+            if d in durations:
+                known = {s.name for s in profiles[cls[d][0]].states}
+                for s in [s for s in durations[d] if s not in known]:
+                    sd.issues.append(_issue("error", f"{cls[d][0]} has no state \"{s}\"",
+                                            f"Its states are: {', '.join(sorted(known))}", None,
+                                            sd.cite(d, f"duration:{s}")))
+                dev["durations_s"] = {s: v for s, v in durations[d].items() if s in known}
+            if d in peaks:
+                dev["peak_w"] = peaks[d]
             sd.loads.append(dev)
     for d, st in load_of.items():
         if d not in cls:

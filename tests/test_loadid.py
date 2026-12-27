@@ -143,3 +143,71 @@ def test_battery_shunt_adds_back_charge_controller_output():
     s = mate3._combine(samples, mate3.DCShunt("A", "battery", efficiency=1.0, offset_w=0.0), [])
     # battery charging at +10 A while the controller delivers 30 A: the inverter draws 20 A
     assert s.w[0] == pytest.approx(20 * 50.0)
+
+
+# -- a device's own start-up surge and spell length ---------------------------------
+
+def test_segmentation_takes_the_surge_from_the_ac_side():
+    t = np.arange(0, 300, 2.0)
+    w = np.full(len(t), 200.0)
+    w[50:] = 260.0                        # fine DC-derived values: the surge is missed
+    ac = np.full(len(t), 240.0)
+    ac[50] = 840.0                        # the coarse AC side caught it
+    segs = segment.segment(mate3.PowerSeries(t, w, 5.0, ac_w=ac))
+    assert len(segs) == 2 and segs[1].peak_w == pytest.approx(840.0)
+    assert segment.segment(mate3.PowerSeries(t, w, 5.0))[1].peak_w is None
+    ac[50] = 360.0                        # one ampere of rounding is not a surge
+    assert segment.segment(mate3.PowerSeries(t, w, 5.0, ac_w=ac))[1].peak_w is None
+
+
+def test_inventory_takes_a_device_s_spells_and_surge():
+    inv = profiles.inventory_from_dict({"devices": [
+        {"id": "F", "sumo_class": "Refrigerator", "states": {"compressor": [50, 75]},
+         "durations_s": {"compressor": [720, 1200]}, "peak_w": [500, 650]}]}, PROFILES)
+    p = inv.devices[0].profile
+    comp = p.states[0]
+    assert (comp.lo, comp.hi, comp.min_s, comp.max_s) == (50, 75, 720, 1200)
+    assert p.peak == (500, 650) and p.session_range() == (720, 1200)
+    assert PROFILES["Refrigerator"].states[0].max_s == 2700          # the class profile is untouched
+
+
+def _step_series(events, base=240.0, step_s=2.0, hours=1.0):
+    """Fine (5 W) samples of a base load plus (start_s, seconds, watts, surge_w) events."""
+    t = np.arange(0, hours * 3600, step_s)
+    w = np.full(len(t), base)
+    for start, secs, watts, surge in events:
+        on = (t >= start) & (t < start + secs)
+        w[on] += watts
+        if surge:
+            w[np.argmax(on)] = base + surge
+    return mate3.PowerSeries(t, w, 5.0)
+
+
+def test_a_missing_surge_tells_a_toaster_from_a_pump():
+    # A 900 W toaster sits inside the pump's range and below the toaster profile's middle,
+    # so on power alone it looks like the pump; the pump's measured surge settles it.
+    devs = [{"id": "Toaster1", "sumo_class": "Toaster"},
+            {"id": "Pump", "sumo_class": "WellPump", "states": {"motor": [800, 1200]}}]
+    series = _step_series([(600, 130, 900, 0), (2000, 64, 1000, 4300)])
+    plain = disaggregate.recognize(segment.segment(series), profiles.inventory_from_dict(
+        {"devices": devs}, PROFILES), series.resolution_w)
+    assert [a.device.id for a in plain.activities] == ["Pump", "Pump"]
+    devs[1]["peak_w"] = [3500, 5000]
+    res = disaggregate.recognize(segment.segment(series), profiles.inventory_from_dict(
+        {"devices": devs}, PROFILES), series.resolution_w)
+    got = [(a.device.id, round(a.start)) for a in res.activities]
+    assert got == [("Toaster1", 600), ("Pump", 2000)]
+
+
+def test_a_surge_of_the_wrong_size_does_not_count():
+    inv = profiles.inventory_from_dict({"devices": [
+        {"id": "F", "sumo_class": "Refrigerator", "states": {"compressor": [50, 75]}, "peak_w": [500, 650]}]},
+        PROFILES)
+    r = disaggregate.Recognizer(inv, 5.0)
+    prev = segment.Segment(0, 100, 240.0, 1.0, 50, res_w=5.0)
+    seg = lambda peak: segment.Segment(100, 900, 300.0, 1.0, 400, peak_w=peak, res_w=5.0)
+    assert r._surge_fit(0, seg(240 + 560), prev) == "match"
+    assert r._surge_fit(0, seg(240 + 4300), prev) == "larger"      # the pump's surge, not the fridge's
+    assert r._surge_fit(0, seg(240 + 150), prev) == "missing"      # AC rounding, not a compressor
+    assert r._surge_fit(0, seg(None), prev) == "missing"
+    assert r._surge_fit(0, seg(None), None) is None

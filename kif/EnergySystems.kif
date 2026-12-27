@@ -4333,6 +4333,72 @@ one device, the &%typicalStagePowerRange of its class's &%ElectricLoadProfile.")
   (statePowerRange ?DEVICE ?STATE ?LOW ?HIGH)
   (lessThanOrEqualTo ?LOW ?HIGH))
 
+(instance peakPowerRange TernaryPredicate)
+(domain peakPowerRange 1 Device)
+(domain peakPowerRange 2 RealNumber)
+(domain peakPowerRange 3 RealNumber)
+(documentation peakPowerRange EnglishWrittenLanguage "(&%peakPowerRange
+?DEVICE ?LOW ?HIGH) means that the highest power the particular &%Device ?DEVICE
+draws, for example in the surge when its motor starts, is between ?LOW and
+?HIGH &%Watts, as measured on that device: it draws at least ?LOW &%Watts at
+some time and never more than ?HIGH. It refines, for one device, the
+&%typicalPeakPowerRange of its class.")
+(termFormat EnglishWrittenLanguage peakPowerRange "peak power range")
+(format EnglishWrittenLanguage peakPowerRange "%1 %n peaks between %2 and %3 watts")
+
+(=>
+  (peakPowerRange ?DEVICE ?LOW ?HIGH)
+  (exists (?X ?P)
+    (and
+      (instance ?X ElectricTransmission)
+      (destination ?X ?DEVICE)
+      (measure ?X
+        (MeasureFn ?P Watt))
+      (greaterThanOrEqualTo ?P ?LOW))))
+
+(=>
+  (and
+    (peakPowerRange ?DEVICE ?LOW ?HIGH)
+    (instance ?X ElectricTransmission)
+    (destination ?X ?DEVICE)
+    (measure ?X
+      (MeasureFn ?P Watt)))
+  (lessThanOrEqualTo ?P ?HIGH))
+
+(=>
+  (peakPowerRange ?DEVICE ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))
+
+(instance stateDurationRange QuaternaryPredicate)
+(domain stateDurationRange 1 Device)
+(domain stateDurationRange 2 SymbolicString)
+(domain stateDurationRange 3 RealNumber)
+(domain stateDurationRange 4 RealNumber)
+(documentation stateDurationRange EnglishWrittenLanguage "(&%stateDurationRange
+?DEVICE ?STATE ?LOW ?HIGH) means that a spell of the particular &%Device ?DEVICE
+in its operating state named ?STATE (such as one run of a refrigerator's
+compressor) is &%Likely to last between ?LOW and ?HIGH minutes, as observed on
+that device.")
+(termFormat EnglishWrittenLanguage stateDurationRange "state duration range")
+(format EnglishWrittenLanguage stateDurationRange "a spell of %1 in its %2 state %n lasts between %3 and %4 minutes")
+
+(=>
+  (stateDurationRange ?DEVICE ?STATE ?LOW ?HIGH)
+  (modalAttribute
+    (exists (?X ?M)
+      (and
+        (instance ?X ElectricTransmission)
+        (destination ?X ?DEVICE)
+        (duration
+          (WhenFn ?X)
+          (MeasureFn ?M MinuteDuration))
+        (greaterThanOrEqualTo ?M ?LOW)
+        (lessThanOrEqualTo ?M ?HIGH))) Likely))
+
+(=>
+  (stateDurationRange ?DEVICE ?STATE ?LOW ?HIGH)
+  (lessThanOrEqualTo ?LOW ?HIGH))
+
 ;; ===========================================================================
 ;; 12. Causes of faults and warnings
 ;;
