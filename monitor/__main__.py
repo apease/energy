@@ -12,15 +12,17 @@ Then open http://localhost:8080/ (or the --port given).
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import sys
+import time
 from pathlib import Path
 
 from . import config as cfgmod
 from .analysis import Analyzer
 from .history import History
 from .server import App, load_site, serve
-from .sources import DemoSource, HTTPSource, ReplaySource, UDPSource
+from .sources import DemoSource, HTTPSource, ReplaySource, UDPSource, _ts, seed_from_capture
 from .store import Store
 
 
@@ -64,6 +66,12 @@ def main(argv=None) -> int:
     hist_path = args.history or (args.config.parent / raw["history"] if raw.get("history") and not demo
                                  else args.config.parent / ("demo_history.sqlite" if demo else "history.sqlite"))
     history = History(hist_path)
+    if args.capture and (args.udp or args.http):
+        # Pick up where the last run left off, before the history listens (it already has these samples).
+        t0 = time.time()
+        n = seed_from_capture(store, args.capture, _ts(dt.datetime.now()) - store.keep_s)
+        if n:
+            print(f"Reloaded {n} records from {args.capture} ({time.time() - t0:.1f} s)")
     store.listeners.append(history.add)
     if demo:
         history.backfill_demo_on_first_sample(cfgmod.load(args.demo_truth) if args.demo_truth else cfg)

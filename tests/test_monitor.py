@@ -174,3 +174,40 @@ def test_snapshot_carries_battery_eta():
     e = st.snapshot()["battery_eta"]
     assert (e["state"], e["target"], e["samples"]) == ("discharging", "warning", 4)
     assert e["hours"] == pytest.approx(0.5 * 200 / 10)          # 80% -> 30% of 200 Ah at 10 A
+
+
+# -- reloading the capture after a restart ------------------------------------------
+
+def _capture(tmp_path, n=200):
+    """A capture with one inverter record every 2 s from 08:00:00, MATE3-local stamps."""
+    lines = []
+    for i in range(n):
+        m, sec = divmod(2 * i, 60)
+        stamp = f"2026-12-27T08:{m:02d}:{sec:02d}.000"
+        lines.append(f"{stamp}\t<{','.join(fx(inv=i % 20))}>")
+    path = tmp_path / "stream.tsv"
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def test_read_capture_since_reads_only_the_tail(tmp_path):
+    from monitor.sources import _ts, read_capture_since
+    import datetime as dt
+    path = _capture(tmp_path)
+    since = _ts(dt.datetime(2026, 12, 27, 8, 5, 0))
+    for chunk in (64, 1000, 1 << 20):                     # several back-reads, a few, or the whole file at once
+        rows = list(read_capture_since(path, since, chunk=chunk))
+        assert len(rows) == 200 - 150                      # 08:05:00 is the 151st sample
+        assert rows[0][0] == since and rows[0][1][0] == "01"
+
+
+def test_seed_from_capture_fills_the_store_but_not_the_history(tmp_path):
+    from monitor.sources import _ts, seed_from_capture
+    import datetime as dt
+    st = Store(cfg())
+    heard = []
+    n = seed_from_capture(st, _capture(tmp_path), _ts(dt.datetime(2026, 12, 27, 8, 0, 0)))
+    st.listeners.append(heard.append)                     # attached after seeding, as __main__ does
+    assert n == 200 and len(st.frames) == 199             # the last sample is still the open frame
+    assert st.last_wall == 0.0 and heard == []
+    assert seed_from_capture(st, tmp_path / "missing.tsv", 0) == 0

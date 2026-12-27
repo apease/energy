@@ -186,6 +186,56 @@ class HTTPSource(Source):
             time.sleep(max(0.2, self.interval - (time.time() - t_poll)) if fails == 0 else min(30, 2 * fails))
 
 
+def _capture_line(line: str) -> Optional[Tuple[float, List[List[str]]]]:
+    """(time, records) from one line of a Data Stream capture, or None."""
+    if "\t" not in line:
+        return None
+    stamp, payload = line.rstrip("\n").split("\t", 1)
+    try:
+        t = math.floor(_ts(dt.datetime.fromisoformat(stamp.strip()).replace(tzinfo=None)))
+    except ValueError:
+        return None
+    return t, [rec.split(",") for rec in RECORD_RE.findall(payload)]
+
+
+def read_capture_since(path: Path, since: float, chunk: int = 1 << 20) -> Iterator[Tuple[float, List[str]]]:
+    """(time, fields) from a capture file, from time ``since`` on.  Reads back
+    from the end only as far as it must, so a long-running capture stays quick."""
+    with open(path, "rb") as fh:
+        fh.seek(0, 2)
+        pos = fh.tell()
+        while pos > 0:
+            pos = max(0, pos - chunk)
+            fh.seek(pos)
+            if pos:
+                fh.readline()                      # skip the partial line
+            first = _capture_line(fh.readline().decode("ascii", errors="replace"))
+            if first and first[0] < since:
+                break
+        fh.seek(pos)
+        if pos:
+            fh.readline()
+        for raw in fh:
+            row = _capture_line(raw.decode("ascii", errors="replace"))
+            if row and row[0] >= since:
+                for rec in row[1]:
+                    yield row[0], rec
+
+
+def seed_from_capture(store: Store, path: Path, since: float) -> int:
+    """Load the capture's samples from ``since`` on into ``store``, so a restart
+    keeps the recent window the load recognizer and charts work over.  Returns
+    the number of records loaded.  Call it before attaching listeners such as
+    the history, which already holds those samples."""
+    n = 0
+    if path and Path(path).exists():
+        for t, fields in read_capture_since(Path(path), since):
+            store.add(t, fields)
+            n += 1
+        store.last_wall = 0.0                      # not live data: staleness counts from the next real sample
+    return n
+
+
 def read_rows(paths: List[Path]) -> Iterator[Tuple[float, List[str]]]:
     """(time, fields) from SD-card CSV logs or Data Stream captures, in file order."""
     for path in paths:
@@ -194,12 +244,10 @@ def read_rows(paths: List[Path]) -> Iterator[Tuple[float, List[str]]]:
             fh.seek(0)
             if "\t" in first:
                 for line in fh:
-                    if "\t" not in line:
-                        continue
-                    stamp, payload = line.rstrip("\n").split("\t", 1)
-                    t = math.floor(_ts(dt.datetime.fromisoformat(stamp.strip()).replace(tzinfo=None)))
-                    for rec in RECORD_RE.findall(payload):
-                        yield t, rec.split(",")
+                    row = _capture_line(line)
+                    if row:
+                        for rec in row[1]:
+                            yield row[0], rec
             else:
                 for row in csv.reader(fh):
                     if len(row) < 4 or not re.match(r"\d{1,2}/\d{1,2}/\d{2,4}$", row[0].strip()):
