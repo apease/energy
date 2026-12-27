@@ -83,6 +83,17 @@ function statusOf(st, id, rec, extraFault) {
   return "ok";
 }
 
+// Below this battery power (W) either way the bank counts as idle.
+const BAT_IDLE_W = 25;
+// full / usable / warning / critical, by the same thresholds as the alerts.
+function batteryLevel(soc, lim) {
+  if (soc == null) return null;
+  if (soc >= 100) return "full";
+  if (lim.soc_critical != null && soc < lim.soc_critical) return "critical";
+  if (lim.soc_warning != null && soc < lim.soc_warning) return "warning";
+  return "usable";
+}
+
 function buildModel(st) {
   const eq = st.equipment || {}, s = st.snapshot || {};
   const ccs = eq.charge_controllers || [], invs = eq.inverters || [], arrays = eq.pv_arrays || [];
@@ -114,14 +125,19 @@ function buildModel(st) {
       status: statusOf(st, a.id, ci >= 0 ? r : undefined),
       lines: [rated ? `${a.panels} × ${a.panel_w} W = ${fmtW(rated)}` : "rating not given", r ? `${fmtW(r.pv_a * r.pv_v / peers.length)} now` : ""] , small: peers.length > 1 });
   });
-  // Battery bank and monitor.
+  // Battery bank and monitor.  The box is tinted by its state of charge and
+  // outlined by the way the current flows; its lines say both in words.
+  const level = batteryLevel(s.soc, st.limits || {});
+  const dir = s.battery_w == null ? null : s.battery_w > BAT_IDLE_W ? "charging" : s.battery_w < -BAT_IDLE_W ? "discharging" : "idle";
+  const DIR_TEXT = { charging: "▲ charging", discharging: "▼ discharging", idle: "■ idle" };
   const monRec = mon ? deviceAt(st, "battery_monitor", portOf(st, mon)) : null;
   const nRows = Math.max(ccs.length, invs.length, 1);
   nodes.push({ id: bat.id || "battery", col: 2, row: (nRows - 1) / 2, title: label(st, bat.id || "Battery"), cls: pretty(bat.chemistry), icon: "battery",
     status: statusOf(st, bat.id, monRec === undefined && mon ? undefined : {}, (st.alerts || []).some((a) => a.id === "overvoltage" || a.id === "undervoltage")),
-    lines: [s.soc != null ? `${s.soc}% charged` : `${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`,
-            s.battery_v != null ? `${s.battery_v.toFixed(1)} V · ${s.battery_w == null ? "–" : (s.battery_w >= 0 ? "in " : "out ") + fmtW(Math.abs(s.battery_w))}` : "",
-            s.battery_temp_c != null ? `${s.battery_temp_c} °C` : `${bat.nominal_v || "?"} V · ${bat.capacity_ah || "?"} Ah`], big: true });
+    lines: [s.soc != null ? `${s.soc}% charged` + (level ? ` · ${level}` : "") : `${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`,
+            s.battery_v != null ? `${s.battery_v.toFixed(1)} V · ${dir == null ? "–" : DIR_TEXT[dir] + (dir === "idle" ? "" : " " + fmtW(Math.abs(s.battery_w)))}` : "",
+            s.battery_temp_c != null ? `${s.battery_temp_c} °C` : `${bat.nominal_v || "?"} V · ${bat.capacity_ah || "?"} Ah`], big: true,
+    batClass: [level && `bat-${level}`, dir && dir !== "idle" && `bat-${dir}`].filter(Boolean).join(" ") });
   if (mon) {
     const sh = monRec ? ["A", "B", "C"].filter((n) => (mon.shunts || {})[n] && mon.shunts[n] !== "none")
       .map((n) => `${n} ${mon.shunts[n].replace("_", " ")} ${monRec.shunts[n] >= 0 ? "+" : ""}${monRec.shunts[n].toFixed(1)} A`) : ["no data from this port"];
@@ -238,7 +254,8 @@ function renderDiagram(st) {
   for (const n of nodes) {
     const p = pos[n.id], S = STATUS[n.status] || STATUS.info;
     const g = el("svg:g", { class: "dgroup", tabindex: 0, transform: `translate(${p.x},${p.y})` });
-    g.appendChild(el("svg:rect", { width: p.w, height: p.h, rx: 9, class: "dnode" }));
+    g.appendChild(el("svg:rect", { width: p.w, height: p.h, rx: 9, class: "dnode" + (n.batClass ? " " + n.batClass : "") }));
+    if (n.batClass) g.classList.add("dbat");
     if (n.status !== "info") g.appendChild(el("svg:rect", { width: 5, height: p.h - 16, x: 0, y: 8, rx: 2, fill: css(S.color) }));
     g.appendChild(icon(n.icon, 12, PAD, 38));
     const tx = 60;

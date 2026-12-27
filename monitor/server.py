@@ -177,7 +177,9 @@ class App:
                 "classes": self.site.classes if self.site else {},
                 "limits": {"pv_rated_w": cfgmod.pv_rated_w(self.cfg),
                            "battery_kwh": float(self.cfg["equipment"]["battery"].get("capacity_ah", 0))
-                           * float(self.cfg["equipment"]["battery"].get("nominal_v", 0)) / 1000}}
+                           * float(self.cfg["equipment"]["battery"].get("nominal_v", 0)) / 1000,
+                           "soc_warning": self.cfg["alerts"]["soc_warning"],
+                           "soc_critical": self.cfg["alerts"]["soc_critical"]}}
 
     def sim_control(self, body: Dict) -> Dict:
         """Apply one control-panel action to the demo, and return its new state."""

@@ -14,6 +14,9 @@
   --s4: #eda100;  /* battery */
   --seq-1: #cde2fb; --seq-2: #86b6ef; --seq-3: #3987e5; --seq-4: #1c5cab; --seq-5: #0d366b;
   --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+  /* Battery box: tint by state of charge, outline by direction (System tab). */
+  --bat-full: #d4efd4; --bat-usable: #eef6ea; --bat-warning: #fdedc4; --bat-critical: #f9d9d9;
+  --bat-charging: #2a78d6; --bat-discharging: #7d55c7; --bat-cls: #5f5e5a;
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 /* Dark theme: when chosen in the header (data-theme="dark"), or by the
@@ -24,6 +27,8 @@
     --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #3987e5; --seq-4: #86b6ef; --seq-5: #cde2fb;
+    --bat-full: #163d1c; --bat-usable: #1f2a1f; --bat-warning: #3f3110; --bat-critical: #481c1c;
+    --bat-charging: #5c9ded; --bat-discharging: #a689e6; --bat-cls: #b0afa6;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -32,6 +37,8 @@
     --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
     --seq-1: #104281; --seq-2: #1c5cab; --seq-3: #3987e5; --seq-4: #86b6ef; --seq-5: #cde2fb;
+    --bat-full: #163d1c; --bat-usable: #1f2a1f; --bat-warning: #3f3110; --bat-critical: #481c1c;
+    --bat-charging: #5c9ded; --bat-discharging: #a689e6; --bat-cls: #b0afa6;
   }
 }
 * { box-sizing: border-box; }
@@ -159,6 +166,14 @@ th:first-child, td:first-child { text-align: left; }
 .diagram-svg { width: 100%; min-width: 900px; height: auto; display: block; }
 .dnode { fill: var(--surface); stroke: var(--axis); stroke-width: 1; }
 .hubbox { fill: var(--page); }
+.dnode.bat-full { fill: var(--bat-full); }
+.dnode.bat-usable { fill: var(--bat-usable); }
+.dnode.bat-warning { fill: var(--bat-warning); }
+.dnode.bat-critical { fill: var(--bat-critical); }
+.dnode.bat-charging, .dgroup:hover .dnode.bat-charging, .dgroup:focus .dnode.bat-charging { stroke: var(--bat-charging); stroke-width: 3.5; }
+.dnode.bat-discharging, .dgroup:hover .dnode.bat-discharging, .dgroup:focus .dnode.bat-discharging { stroke: var(--bat-discharging); stroke-width: 3.5; stroke-dasharray: 10 5; }
+/* The muted grey is too faint on the tints; the class line uses a darker one there. */
+.dbat .dcls { fill: var(--bat-cls); }
 .dgroup:focus { outline: none; }
 .dgroup:focus .dnode, .dgroup:hover .dnode { stroke: var(--ink-2); stroke-width: 1.5; }
 .dtitle { font-size: 13px; font-weight: 600; fill: var(--ink); }
@@ -189,7 +204,7 @@ ul.plain { list-style: none; padding-left: 0; font-family: ui-monospace, monospa
 .socband { fill: var(--s4); opacity: .18; }
 
 /* System tab: one large, consistent type size (16 px; titles 18 px). */
-#system { max-width: 1800px; font-size: 16px; }
+#system { max-width: 1880px; font-size: 16px; }
 #system h2 { font-size: 19px; }
 #system .stat .k, #system .stat .d, #system .small, #system .muted, #system p,
 #system .alerts li .detail, #system .alerts .observed, #system .alerts .cites,
