@@ -457,9 +457,22 @@ function listEditor(box, arr, build) {
 }
 function set(obj, key) { return (v) => { obj[key] = v; }; }
 
+// When a SUO-KIF description is in use, the tab shows the equipment and loads
+// the monitor took from it, read-only; only the alert thresholds can be edited,
+// and saving writes just those into the JSON file (rawCfg) as it is.
+let rawCfg = null, fromKif = false;
+const clone = (x) => JSON.parse(JSON.stringify(x));
 async function loadEditor() {
   if (!options) options = await (await fetch("/api/options")).json();
-  editCfg = await (await fetch("/api/config")).json();
+  if (!lastState) { try { lastState = await (await fetch("/api/state")).json(); } catch (e) { /* keep the JSON list */ } }
+  rawCfg = await (await fetch("/api/config")).json();
+  fromKif = !!(lastState && (lastState.site_description || {}).source === "kif");
+  editCfg = clone(rawCfg);
+  if (fromKif) {
+    editCfg.equipment = clone(lastState.equipment || {});
+    editCfg.loads = clone(lastState.loads || []);
+    editCfg.site = lastState.site;
+  }
   editCfg.equipment = editCfg.equipment || {};
   const eq = editCfg.equipment;
   for (const k of ["pv_arrays", "charge_controllers", "inverters"]) eq[k] = eq[k] || [];
@@ -539,6 +552,16 @@ function drawEditor() {
    field("Critical below SOC %", al.soc_critical, { type: "number" }, set(al, "soc_critical")),
    field("Data stale after s", al.stale_s, { type: "number", placeholder: 15 }, set(al, "stale_s")),
    field("Unrecognized load W", al.unexplained_w, { type: "number", placeholder: 300 }, set(al, "unexplained_w"))].forEach((n) => ab.appendChild(n));
+  lockEditor();
+}
+function lockEditor() {
+  const form = $("equip-form");
+  form.querySelectorAll("input, select, button").forEach((x) => {
+    const editable = x.closest("#ed-alerts") || x.type === "submit";
+    x.disabled = fromKif && !editable;
+  });
+  form.querySelectorAll("[data-add], button.del").forEach((b) => { b.hidden = fromKif; });
+  form.querySelector('button[type="submit"]').textContent = fromKif ? "Save alert thresholds" : "Save equipment";
 }
 document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
   const eq = editCfg.equipment;
@@ -554,10 +577,15 @@ document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click
 $("equip-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const msg = $("save-msg");
-  // Drop empty values so the server's defaults apply.
-  const clean = JSON.parse(JSON.stringify(editCfg, (k, v) => (v === null || v === "") && k !== "generator" && k !== "battery_monitor" ? undefined : v));
+  // Drop empty values so the server's defaults apply.  With a SUO-KIF
+  // description in use, only the thresholds change in the JSON file.
+  const source = fromKif ? { ...clone(rawCfg), alerts: editCfg.alerts } : editCfg;
+  const clean = JSON.parse(JSON.stringify(source, (k, v) => (v === null || v === "") && k !== "generator" && k !== "battery_monitor" ? undefined : v));
   const r = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(clean) });
   const out = await r.json();
   msg.className = out.ok ? "" : "err";
-  msg.textContent = out.ok ? "Saved. The monitor now uses this equipment list (re-run calibration if you changed the devices)." : `Not saved: ${out.error}`;
+  msg.textContent = !out.ok ? `Not saved: ${out.error}`
+    : fromKif ? "Saved the alert thresholds. The equipment and loads still come from the SUO-KIF description."
+    : "Saved. The monitor now uses this equipment list (re-run calibration if you changed the devices).";
+  if (out.ok) rawCfg = clone(source);
 });

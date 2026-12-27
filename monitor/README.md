@@ -41,7 +41,7 @@ A real system (an FXR inverter, a FLEXmax charge controller, a FLEXnet DC and a 
 
 ![Site statements tab](../docs/screenshots/statements.png)
 
-**Equipment.** The JSON equipment list and alert thresholds. Here the SUO-KIF description overrides the list, so only the thresholds apply.
+**Equipment.** The equipment, loads and alert thresholds. Here they come from the SUO-KIF description, so they're shown read-only, and only the thresholds can be changed.
 
 ![Equipment tab](../docs/screenshots/equip.png)
 
@@ -259,6 +259,8 @@ python -m monitor --config examples/site.json --site-kif examples/site_conflicts
   Each alert shows its severity as an icon and a word, never by color alone. Cleared alerts move to a history list.
 
 ## The equipment list
+
+When a SUO-KIF description is in use, this tab shows the equipment and loads the monitor took from it, read-only. Edit them on the Site statements tab. Only the alert thresholds can be changed here, and saving writes just those into the JSON file. Without a description, the tab edits the JSON list as described below.
 
 The **Equipment** tab edits the site configuration (`examples/site.json` is an example):
 

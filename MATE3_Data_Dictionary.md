@@ -612,6 +612,5 @@ Screenshots of each tab on a real system are in the [monitor README](monitor/REA
 - Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
 - `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.
 - The Radian's keys in `Dev_status.cgi` (two legs, two AC inputs), so `--http` can rebuild its records as it does the FX and FXR's.
-- When a SUO-KIF description is in use, the Equipment tab still shows the JSON list's empty defaults beneath its banner (a lead-acid battery, no arrays). It should show the description's equipment, read-only.
 - On a real system with one shunt on the battery cable, `loadid`'s fit of AC load against DC power gave an efficiency of 0.55. That is implausible, so it fell back to defaults. Whole-amp AC readings at low load may explain it; it needs a look with more data.
 - Optimizing the charging schedule (absorb and float voltages, absorb time, when the generator runs) from the history, one change at a time. Systems that are switched off between visits have data only from visits, so compare visits with each other, and not a rainy week with a sunny one.

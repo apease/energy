@@ -321,7 +321,7 @@ function renderChecks(st) {
   const banner = $("equip-banner");
   if (banner) {
     banner.hidden = sd.source !== "kif";
-    banner.textContent = `The equipment and loads come from the SUO-KIF description ${sd.kif_path}, which overrides this list. Edit it on the Site statements tab; this tab still sets the alert thresholds.`;
+    banner.textContent = `The equipment and loads below come from the SUO-KIF description ${sd.kif_path} and are shown read-only. Edit them on the Site statements tab. Only the alert thresholds can be changed here.`;
   }
 }
 
