@@ -152,7 +152,7 @@ Every 10 s, `sitecheck.py` compares the description with what the MATE3 reports:
 | Inverters | median output over the last 10 minutes above 1.25 times the rating; a live AC input with no `acInputSource`; a Radian reporting the other AC source |
 | Generator | AC input above 1.2 times its rating |
 | Chemistry | an equalize charge on a battery described as one that must not be equalized |
-| Shunts | a described channel turned off in the FLEXnet DC; current on a channel described as measuring nothing; a charge controller's shunt drawing from the battery, or disagreeing with the controllers' output; an inverter's shunt charging while the inverter inverts |
+| Shunts | a described channel turned off in the FLEXnet DC; current on a channel described as measuring nothing; a charge controller's shunt drawing from the battery, or disagreeing with the controllers' output; an inverter's shunt charging while the inverter inverts; a battery shunt whose readings fit the charge controllers alone, the inverter alone, or the battery wired backwards clearly better than the battery (controllers' output less the inverter's estimated draw) |
 
 Each conflict quotes the statements involved, with their line numbers, and what was observed (as SUO-KIF where it can be).
 

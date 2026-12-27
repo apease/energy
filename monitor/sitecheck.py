@@ -313,7 +313,65 @@ def check(cfg: Dict, store, sd=None) -> List[Dict]:
                                       "an inverter draws from it.  The shunt may measure a charger, or be wired the "
                                       "wrong way round.", f"shunt {ch} {max(pos):+.1f} A",
                                       cite(mon["id"], f"shunt_{ch}"), device=mon["id"]))
+                if role == "battery":
+                    c = battery_shunt_conflict(frames, mon, ch, cite)
+                    if c:
+                        out.append(c)
     return out
+
+
+def battery_shunt_conflict(frames, mon: Dict, ch: str, cite) -> Optional[Dict]:
+    """Does a shunt described as on the battery cable read like one?
+
+    On the battery cable the shunt carries the charge controllers' output minus
+    what the inverter draws (plus what its charger puts in).  The inverter's DC
+    current is estimated from its AC output (90% efficient, 25 W idle), or its
+    charger current.  Over the samples where the controllers and the inverter
+    both carry a few amps, the shunt is compared with three readings it could
+    be giving: the battery's (controllers minus inverter), the controllers'
+    alone, and the inverter's alone; and with the battery's the wrong way round.
+    A conflict is reported when another reading fits clearly better."""
+    rows = []
+    for f in frames:
+        r = f.dec.get(("battery_monitor", mon.get("port")))
+        if not r or not r["battery_v"]:
+            continue
+        vb = r["battery_v"]
+        cc_a = sum(d["output_a"] for k, d in f.dec.items() if k[0] == "charge_controller")
+        inv_a, known = 0.0, True
+        for k, d in f.dec.items():
+            if k[0] != "inverter":
+                continue
+            out_w = sum(l["inv_a"] * l["ac_out_v"] for l in d["legs"])
+            chg_w = sum(l["chg_a"] * l["ac_in_v"] for l in d["legs"])
+            buy = sum(l["buy_a"] for l in d["legs"])
+            if chg_w > 0:
+                inv_a -= 0.9 * chg_w / vb
+            elif buy == 0:
+                inv_a += (out_w / 0.9 + 25.0) / vb if out_w > 0 else 25.0 / vb
+            else:
+                known = False                # passing AC through: its DC draw is not known
+        if known and abs(cc_a) >= 3 and abs(inv_a) >= 1.5:
+            rows.append((r["shunts"].get(ch, 0.0), cc_a, inv_a))
+    if len(rows) < 30:
+        return None
+    med = lambda xs: sorted(xs)[len(xs) // 2]
+    fits = {
+        "battery": med([abs(s - (cc - inv)) for s, cc, inv in rows]),
+        "charge controllers": med([abs(s - cc) for s, cc, inv in rows]),
+        "inverter": med([abs(s + inv) for s, cc, inv in rows]),
+        "battery, wired the wrong way round": med([abs(s + (cc - inv)) for s, cc, inv in rows]),
+    }
+    best = min(fits, key=fits.get)
+    if best == "battery" or fits["battery"] < 2.0 or fits[best] > 0.5 * fits["battery"]:
+        return None
+    s, cc, inv = rows[-1]
+    return _c(f"{mon['id']}:{ch}:batteryfit", f"Shunt {ch} reads like the {best}, not the battery",
+              f"The description puts shunt {ch} on the battery cable, where it would carry the charge controllers' "
+              f"output less the inverter's draw (lately {cc:.1f} A − {inv:.1f} A = {cc - inv:+.1f} A).  Over "
+              f"{len(rows)} samples its readings match the {best} within {fits[best]:.1f} A (median), but the "
+              f"battery only within {fits['battery']:.1f} A.  Check which cable passes through shunt {ch}.",
+              f"shunt {ch} {s:+.1f} A", cite(mon["id"], f"shunt_{ch}"), severity="warning", device=mon["id"])
 
 
 def _declared_port(eq: Dict, dev: str) -> Optional[int]:

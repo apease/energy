@@ -115,3 +115,28 @@ def test_saving_statements_from_the_editor(tmp_path):
     out = app.save_site_kif(better)
     assert out["applied"] and "2000 Watt" in kif_path.read_text()
     assert app.cfg["equipment"]["inverters"][0]["rated_w"] == 2000
+
+
+BATTERY_SHUNT_KIF = SITE_KIF.replace('(shuntChannelMeasures FNDC "A" FXR1)', '(shuntChannelMeasures FNDC "A" Bank1)') \
+                            .replace('(shuntChannelMeasures FNDC "B" FM80)\n', "")
+
+
+@pytest.mark.parametrize("shunt_a, verdict", [
+    (74, None),                                         # 20.5 A in - 13.1 A to the inverter: the battery
+    (205, "charge controllers"),                        # just the controller's output
+    (-131, "inverter"),                                 # just the inverter's draw
+    (-74, "battery, wired the wrong way round"),
+])
+def test_a_shunt_described_on_the_battery_cable(shunt_a, verdict):
+    cfg, sd = _site_cfg(BATTERY_SHUNT_KIF)
+    assert cfg["equipment"]["battery_monitor"]["shunts"]["A"] == "battery"
+    st = Store(cfg)
+    for t in range(0, 130):
+        st.add(t, fx(port=1, inv=5, batt=528))          # 600 W AC: about 13.1 A from the battery
+        st.add(t, cc(out=20, batt=528))                 # 20.5 A from the array
+        st.add(t, fndc(a=shunt_a, b=0, batt=528))
+    found = [c for c in sitecheck.check(cfg, st, sd) if c["id"] == "conflict:FNDC:A:batteryfit"]
+    if verdict is None:
+        assert found == []
+    else:
+        assert found and found[0]["title"] == f"Shunt A reads like the {verdict}, not the battery"
