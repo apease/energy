@@ -439,6 +439,14 @@ Rules include:
 - **Terms and links:** every symbol used is defined, and all 108 `&%` links resolve. (Rechecked after the battery-chemistry and battery-management sections were added: still 0 errors and 0 warnings; 131 `&%` links.)
 - **Section 12 (2026-12-22):** with `ElectricalEngineering.kif` loaded too (it defines `ShortCircuit`, `VoltageSpike`, `ElectricArc`, `HeatSink` and `PowerInverter`), `sumo validate` reports no errors or warnings in the file. The same check found 6 errors in section 11, all from `\"` escapes in two documentation strings that SUO-KIF does not allow; they now use single quotes. All 45 `&%` links in section 12 resolve.
 - **A stale KB made every TFF query prove.** The copy of SUMO in `~/.sigmakee/KBs` was older than the SUMO repository. Its `Economy.kif` axiom about `OrganicObjectFn` made every class non-empty, which contradicts the `DayFn` bound of 31 days. The repository fixed that axiom on 2026-11-05 (commit `787259d4`), and the KB copy was refreshed from the repository on 2026-12-22. The section 12 tests were first run with `--lang fof` to avoid the contradiction; after the refresh, all 24 give the same results with the default language choice.
+- **Documentation backed by axioms (2026-12-26):** every `&%` term a definition mentions is now linked to the defined term by an axiom, directly or through one other specific term. Where a claim could be stated, it was. For example:
+  - Each voltage, current and frequency relation takes its quantity in `Volt`, `Ampere` or `Hertz`.
+  - Support input mode goes into support above the input current limit.
+  - UPS and Backup modes invert from the battery when the AC source fails.
+  - An MPPT controller's array voltage is above its battery's while it charges.
+  - Typical power ranges are `Likely` draws.
+
+  Where a claim could not be stated, the definition was narrowed. The idle-power comparisons of the UPS and Backup modes were dropped, and unit names in explanatory asides became plain words. Mini Grid mode's grid reconnection and the charge stages' descriptions of current are still prose without axioms.
 - **Prover tests** (Vampire subprocess, 30 s):
 
 | Test | Result |
@@ -486,6 +494,13 @@ Rules include:
 | 0.5 Ω `CurrentShunt` | Inconsistent; at 0.0001 Ω (negative control), no contradiction |
 | −0.01 V across a shunt while 100 A flows into the battery | Inconsistent; while it flows out (negative control), no contradiction |
 | 0.02 V across a 0.0001 Ω shunt carrying 100 A | Inconsistent; at 0.01 V (negative control), no contradiction |
+| AC input voltage of 120 `Ampere`; absorb target of 57 `Ampere`; AC output current of 25 `Volt`; AC input frequency of 60 `Volt` | Inconsistent, so each is flagged; 120 `Volt` and 60 `Hertz` (negative controls), no contradiction |
+| `SupportInputMode` with a generator, 20 A input limit, 25 A output ⊢ `InverterSupportMode` | Proved; at 15 A (negative control), not proved (timeout) |
+| `InverterSupportMode` with no AC input source | Inconsistent, so it is flagged |
+| `UPSInputMode`, no AC source, on and not faulted ⊢ `InvertingMode` | Proved; when the inverter is off (negative control), not proved (timeout) |
+| FLEXmax in bulk from a 40 V array into a 52.8 V battery | Inconsistent (an MPPT controller only steps down); from 86 V (negative control), no contradiction |
+| `examples/site.kif` and the private site description, all statements | No contradiction (60 s) |
+| 24-cell `LeadAcidWetBattery` ⊢ nominal 48 V | Timeout: the same `MeasureFn` arithmetic limit as the `AmpereHour` row below |
 | Battery 60 V (negative control) | Not proved (timeout), as it should be |
 | Inverting at 95 V output, minimum 108 V ⊢ low-output criterion met | Proved |
 | 120 A output, 70 A surge limit ⊢ shorted-output criterion met | Proved |
@@ -524,7 +539,7 @@ Rules include:
 
 Two sigma-rs behaviours shaped how the rules are written:
 
-- **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.
+- **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.  For the same reason it states that `Volt`, `Ampere` and `Hertz` are different, so that each voltage, current and frequency relation, which requires its quantity in that unit, can reject a quantity in another.
 - **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
 - **Type guards (sumo 2.4.5).** Every translated rule now applies only to arguments of the types its relations declare. A rule about `(faultCausedBy ?D ?F ?P)` fires only when ?D is provably a `Device`, ?F a `DeviceStateAttribute` and ?P a `Process`. Universally quantified test conjectures must therefore state those types. Facts whose type follows only through a long subclass chain need more time: the rat test proves in 120 s, because `Chewing` is a `Process` only by way of `BodyMotion` and `Motion`. Under 2.4.1, both proved in 30 s without these changes.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
