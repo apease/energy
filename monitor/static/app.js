@@ -116,35 +116,30 @@ function fmtDuration(h) {
 
 // Time until full (charging) or until the low-battery warning (discharging),
 // at the net battery current averaged over the last few minutes.
-function renderBatteryEta(eta) {
-  const label = $("bat-eta-label"), val = $("bat-eta");
-  val.title = "";
-  if (!eta) {
-    label.textContent = "Time left";
-    val.textContent = "–";
-    val.title = "Needs a state of charge (battery monitor) and the bank's capacity in amp-hours.";
-    return;
-  }
+// Label, value and hover text for the battery time estimate; null without one.
+// Shared by the Details tile and the System tab's Battery box.
+function batteryEtaText(eta) {
+  if (!eta) return null;
   const rate = `${Math.abs(eta.amps).toFixed(1)} A`;
   const avg = `${Math.round(eta.window_s / 60)}-minute average`;
   const LABEL = { full: "Full in", warning: "Low warning in", critical: "Critical in" };
-  if (eta.state === "steady") {
-    label.textContent = "Time left";
-    val.textContent = "holding steady";
-    val.title = `Net battery current ${rate} (${avg}): neither charging nor discharging noticeably.`;
-  } else if (eta.state === "full") {
-    label.textContent = "Charge";
-    val.textContent = "full";
-  } else if (eta.state === "below") {
-    label.textContent = "Time left";
-    val.textContent = `below the ${eta.target_soc}% critical level`;
-  } else {
-    label.textContent = LABEL[eta.target];
-    val.textContent = eta.beyond ? "more than a week" : fmtDuration(eta.hours);
-    val.title = eta.state === "charging"
-      ? `To 100% at ${rate} net into the battery (${avg}), if that rate holds. A charger tapers near full, so this is a lower bound.`
-      : `To the ${eta.target_soc}% ${eta.target} level at ${rate} net out of the battery (${avg}), if that rate holds.`;
-  }
+  if (eta.state === "steady")
+    return { label: "Time left", value: "holding steady", moving: false,
+             title: `Net battery current ${rate} (${avg}): neither charging nor discharging noticeably.` };
+  if (eta.state === "full") return { label: "Charge", value: "full", moving: false, title: "" };
+  if (eta.state === "below")
+    return { label: "Time left", value: `below the ${eta.target_soc}% critical level`, moving: false, title: "" };
+  return { label: LABEL[eta.target], value: eta.beyond ? "more than a week" : fmtDuration(eta.hours), moving: true,
+           title: eta.state === "charging"
+             ? `To 100% at ${rate} net into the battery (${avg}), if that rate holds. A charger tapers near full, so this is a lower bound.`
+             : `To the ${eta.target_soc}% ${eta.target} level at ${rate} net out of the battery (${avg}), if that rate holds.` };
+}
+
+function renderBatteryEta(eta) {
+  const t = batteryEtaText(eta);
+  $("bat-eta-label").textContent = t ? t.label : "Time left";
+  $("bat-eta").textContent = t ? t.value : "–";
+  $("bat-eta").title = t ? t.title : "Needs a state of charge (battery monitor) and the bank's capacity in amp-hours.";
 }
 
 function renderState(st) {

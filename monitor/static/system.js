@@ -130,12 +130,14 @@ function buildModel(st) {
   const level = batteryLevel(s.soc, st.limits || {});
   const dir = s.battery_w == null ? null : s.battery_w > BAT_IDLE_W ? "charging" : s.battery_w < -BAT_IDLE_W ? "discharging" : "idle";
   const DIR_TEXT = { charging: "▲ charging", discharging: "▼ discharging", idle: "■ idle" };
+  const eta = batteryEtaText(s.battery_eta);
   const monRec = mon ? deviceAt(st, "battery_monitor", portOf(st, mon)) : null;
   const nRows = Math.max(ccs.length, invs.length, 1);
   nodes.push({ id: bat.id || "battery", col: 2, row: (nRows - 1) / 2, title: label(st, bat.id || "Battery"), cls: pretty(bat.chemistry), icon: "battery",
     status: statusOf(st, bat.id, monRec === undefined && mon ? undefined : {}, (st.alerts || []).some((a) => a.id === "overvoltage" || a.id === "undervoltage")),
     lines: [s.soc != null ? `${s.soc}% charged` + (level ? ` · ${level}` : "") : `${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`,
             s.battery_v != null ? `${s.battery_v.toFixed(1)} V · ${dir == null ? "–" : DIR_TEXT[dir] + (dir === "idle" ? "" : " " + fmtW(Math.abs(s.battery_w)))}` : "",
+            eta && eta.moving ? `${eta.label} ${eta.value}` : "",
             s.battery_temp_c != null ? `${s.battery_temp_c} °C` : `${bat.nominal_v || "?"} V · ${bat.capacity_ah || "?"} Ah`], big: true,
     batClass: [level && `bat-${level}`, dir && dir !== "idle" && `bat-${dir}`].filter(Boolean).join(" ") });
   if (mon) {
