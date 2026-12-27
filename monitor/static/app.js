@@ -105,6 +105,48 @@ window.addEventListener("load", () => {
 window.addEventListener("resize", () => { renderCharts(); if (lastState) renderTimeline(lastState); });
 
 // -- tiles ---------------------------------------------------------------------
+function fmtDuration(h) {
+  const m = Math.round(h * 60);
+  if (m < 1) return "under a minute";
+  if (m < 60) return `${m} min`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
+  const hh = Math.round(h);
+  return `${Math.floor(hh / 24)} d ${hh % 24} h`;
+}
+
+// Time until full (charging) or until the low-battery warning (discharging),
+// at the net battery current averaged over the last few minutes.
+function renderBatteryEta(eta) {
+  const label = $("bat-eta-label"), val = $("bat-eta");
+  val.title = "";
+  if (!eta) {
+    label.textContent = "Time left";
+    val.textContent = "–";
+    val.title = "Needs a state of charge (battery monitor) and the bank's capacity in amp-hours.";
+    return;
+  }
+  const rate = `${Math.abs(eta.amps).toFixed(1)} A`;
+  const avg = `${Math.round(eta.window_s / 60)}-minute average`;
+  const LABEL = { full: "Full in", warning: "Low warning in", critical: "Critical in" };
+  if (eta.state === "steady") {
+    label.textContent = "Time left";
+    val.textContent = "holding steady";
+    val.title = `Net battery current ${rate} (${avg}): neither charging nor discharging noticeably.`;
+  } else if (eta.state === "full") {
+    label.textContent = "Charge";
+    val.textContent = "full";
+  } else if (eta.state === "below") {
+    label.textContent = "Time left";
+    val.textContent = `below the ${eta.target_soc}% critical level`;
+  } else {
+    label.textContent = LABEL[eta.target];
+    val.textContent = eta.beyond ? "more than a week" : fmtDuration(eta.hours);
+    val.title = eta.state === "charging"
+      ? `To 100% at ${rate} net into the battery (${avg}), if that rate holds. A charger tapers near full, so this is a lower bound.`
+      : `To the ${eta.target_soc}% ${eta.target} level at ${rate} net out of the battery (${avg}), if that rate holds.`;
+  }
+}
+
 function renderState(st) {
   const s = st.snapshot || {};
   const eq = st.equipment || {};
@@ -121,6 +163,7 @@ function renderState(st) {
   const bw = s.battery_w;
   $("bat-dir-label").textContent = bw == null ? "Power" : bw >= 0 ? "Charging" : "Discharging";
   $("bat-w").textContent = bw == null ? "–" : `${fmtW(Math.abs(bw))} (${Math.abs(s.battery_a || 0).toFixed(1)} A)`;
+  renderBatteryEta(s.battery_eta);
   $("bat-t").textContent = s.battery_temp_c == null ? "no sensor" : `${s.battery_temp_c} °C`;
   $("bat-kind").textContent = `${(bat.chemistry || "").replace(/Battery$/, "").replace(/([a-z])([A-Z])/g, "$1 $2")}, ${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`;
 

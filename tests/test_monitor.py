@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from monitor import alerts, config, records  # noqa: E402
-from monitor.store import Store  # noqa: E402
+from monitor.store import ETA_MAX_H, Store, battery_eta  # noqa: E402
 
 SITE = json.loads((ROOT / "examples" / "site.json").read_text())
 
@@ -122,3 +122,55 @@ def test_bad_checksum_is_counted_not_stored():
     bad[-1] = "000"
     st.add(0, bad)
     assert st.bad_checksums == 1 and st.records == 0
+
+
+# -- time to full / to the low-battery warning ------------------------------------
+
+def _eta(soc, amps, recent=(), **battery):
+    c = cfg(**({"capacity_ah": 200} | battery))
+    c["alerts"].update(soc_warning=30, soc_critical=15)
+    return battery_eta({"soc": soc, "battery_a": amps}, list(recent), c)
+
+
+def test_eta_charging_to_full():
+    e = _eta(60, 20.0)
+    assert e["state"] == "charging" and e["target"] == "full"
+    assert e["hours"] == pytest.approx(0.4 * 200 / 20)          # 80 Ah at 20 A = 4 h
+
+
+def test_eta_discharging_to_warning_then_critical():
+    e = _eta(70, -10.0)
+    assert (e["state"], e["target"], e["target_soc"]) == ("discharging", "warning", 30)
+    assert e["hours"] == pytest.approx(0.4 * 200 / 10)          # 70% -> 30%
+    e = _eta(25, -10.0)                                         # already below the warning
+    assert (e["target"], e["target_soc"]) == ("critical", 15)
+    assert e["hours"] == pytest.approx(0.1 * 200 / 10)
+    assert _eta(10, -10.0)["state"] == "below"
+
+
+def test_eta_averages_recent_current():
+    e = _eta(50, 30.0, recent=[10.0, 10.0, 10.0])              # a brief surge does not set the rate
+    assert e["amps"] == pytest.approx(15.0) and e["samples"] == 4
+    assert e["hours"] == pytest.approx(0.5 * 200 / 15)
+
+
+def test_eta_steady_full_and_long():
+    assert _eta(50, 0.2)["state"] == "steady"
+    assert _eta(50, 0.2)["hours"] is None
+    assert _eta(100, 5.0)["state"] == "full"
+    e = _eta(90, -0.6)                                          # 120 Ah at 0.6 A is over a week
+    assert e["beyond"] and e["hours"] is None and 120 / 0.6 > ETA_MAX_H
+
+
+def test_eta_needs_soc_and_capacity():
+    assert _eta(None, 5.0) is None
+    assert _eta(50, 5.0, capacity_ah=0) is None
+
+
+def test_snapshot_carries_battery_eta():
+    st = Store(cfg(capacity_ah=200))
+    for t in range(1, 5):
+        st.add(t, fndc(a=-100, b=0, soc=80))                    # -10.0 A on the battery shunt
+    e = st.snapshot()["battery_eta"]
+    assert (e["state"], e["target"], e["samples"]) == ("discharging", "warning", 4)
+    assert e["hours"] == pytest.approx(0.5 * 200 / 10)          # 80% -> 30% of 200 Ah at 10 A

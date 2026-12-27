@@ -85,6 +85,57 @@ def summarize(fr: Frame, cfg: Dict, dc_fit: Optional[Tuple[float, float]]) -> Di
     return out
 
 
+ETA_WINDOW_S = 300          # battery current is averaged over this long for the time estimate
+ETA_IDLE_A = 0.5            # below this net current the battery counts as holding steady
+ETA_MAX_H = 7 * 24          # longer than this is reported as "more than a week"
+
+
+def battery_eta(snap: Dict, recent_a: List[float], cfg: Dict) -> Optional[Dict]:
+    """How long until the battery is full (charging) or reaches the low-battery
+    warning (discharging), at the net battery current of the last few minutes.
+
+    The net current already counts every input (solar, charger) against every
+    output (loads, inverter losses), so the estimate is the charge still to
+    move divided by that current.  It assumes the present rate holds: near
+    full a charger tapers in absorb, so time to full is a lower bound.
+
+    Returns None without a state of charge or a battery capacity.  Otherwise a
+    dict with ``state`` ("charging", "discharging", "steady", "full" or
+    "below"), the ``target_soc`` aimed at and what it is (``target``),
+    ``hours`` to reach it (None when not moving towards it, or beyond
+    ETA_MAX_H, which sets ``beyond``), the averaged current ``amps`` and the
+    number of samples behind it.
+    """
+    soc, cap = snap.get("soc"), (cfg["equipment"].get("battery") or {}).get("capacity_ah")
+    amps_now = snap.get("battery_a")
+    if soc is None or not cap or amps_now is None:
+        return None
+    samples = recent_a + [amps_now]
+    amps = sum(samples) / len(samples)
+    al = cfg["alerts"]
+    warn, crit = al["soc_warning"], al["soc_critical"]
+    out = {"amps": amps, "samples": len(samples), "window_s": ETA_WINDOW_S,
+           "hours": None, "beyond": False}
+    if amps >= ETA_IDLE_A:
+        if soc >= 100:
+            return out | {"state": "full", "target_soc": 100, "target": "full", "hours": 0.0}
+        out |= {"state": "charging", "target_soc": 100, "target": "full"}
+        need = (100 - soc) / 100 * cap
+    elif amps <= -ETA_IDLE_A:
+        # Past the warning already: count down to the critical alert instead.
+        target, name = (warn, "warning") if soc > warn else (crit, "critical") if soc > crit else (None, None)
+        if target is None:
+            return out | {"state": "below", "target_soc": crit, "target": "critical", "hours": 0.0}
+        out |= {"state": "discharging", "target_soc": target, "target": name}
+        need = (soc - target) / 100 * cap
+    else:
+        return out | {"state": "steady", "target_soc": None, "target": None}
+    hours = need / abs(amps)
+    if hours > ETA_MAX_H:
+        return out | {"beyond": True}
+    return out | {"hours": hours}
+
+
 class Store:
     """Thread-safe buffer of recent frames, summaries and device status."""
 
@@ -144,7 +195,10 @@ class Store:
         with self.lock:
             if self.current is None:
                 return None
-            return summarize(self.current, self.cfg, self.dc_fit) | {"devices": {
+            snap = summarize(self.current, self.cfg, self.dc_fit)
+            recent = [r["battery_a"] for r in self.summaries
+                      if r["t"] >= snap["t"] - ETA_WINDOW_S and r.get("battery_a") is not None]
+            return snap | {"battery_eta": battery_eta(snap, recent, self.cfg), "devices": {
                 f"{k[0]}:{k[1]}": v for k, v in self.latest.items()}}
 
     def history(self, minutes: float, points: int = 480) -> List[Dict]:

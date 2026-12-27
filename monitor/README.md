@@ -2,7 +2,7 @@
 
 `monitor` shows what an OutBack solar-plus-battery system is doing in a browser:
 
-- battery state of charge;
+- battery state of charge, and how long until the battery is full or, when it is discharging, until the low-battery warning (the `soc_warning` alert; the critical level once past it). The estimate divides the charge still to move by the net battery current averaged over the last 5 minutes, which already counts every input against every load. It assumes that rate holds, so near full, where a charger tapers, it is a lower bound. It needs a battery monitor for the state of charge and the bank's `capacity_ah`;
 - power coming from the solar array and the generator or grid;
 - power going into or out of the battery, and to the loads;
 - the household devices that [`loadid`](../loadid/README.md) estimates are running;
@@ -83,7 +83,7 @@ The MATE3s also serves its configuration as `CONFIG.XML`. It names each device's
 
 ## The System view
 
-The System tab uses one large type size throughout (16 px, with 18 px titles). Its diagram is drawn at full size rather than shrunk to fit, so on a window narrower than about 1,600 pixels it scrolls sideways instead of making the text smaller. The **Theme** setting in the header chooses Light, Dark or Auto (the system's setting); the browser remembers the choice.
+The System tab uses one large type size throughout (16 px, with 18 px titles). Its diagram is drawn at full size rather than shrunk to fit, so on a window narrower than about 1,800 pixels it scrolls sideways instead of making the text smaller. The **Theme** setting in the header chooses Light, Dark or Auto (the system's setting); the browser remembers the choice.
 
 The first tab shows:
 

@@ -160,7 +160,7 @@ function buildModel(st) {
 }
 
 // Drawn at full size (no scaling), so the text is exactly the size the CSS gives it.
-const BOXW = [250, 262, 292, 282, 240], GAP = 40, ROWH = 200, LINE = 24, PAD = 14;
+const BOXW = [250, 262, 292, 282, 240], GAP = 112, ROWH = 200, LINE = 24, PAD = 14;
 const COLX = BOXW.reduce((xs, w, i) => xs.concat(i ? xs[i - 1] + BOXW[i - 1] + GAP : 8), []);
 // Split a title too long for its box into two lines (18 px bold: about 10 px a character).
 function titleLines(title, width) {
@@ -186,7 +186,7 @@ function renderDiagram(st) {
     const col = nodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
     for (let i = 1; i < col.length; i++) {
       const prev = pos[col[i - 1].id], cur = pos[col[i].id];
-      cur.y = Math.max(cur.y, prev.y + prev.h + 28);
+      cur.y = Math.max(cur.y, prev.y + prev.h + 44);
     }
   }
   const top = Math.min(...Object.values(pos).map((p) => p.y));
@@ -196,7 +196,8 @@ function renderDiagram(st) {
   const H = bottom + (hub.length ? 150 : 16);
   const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "diagram-svg" });
   const mid = (p) => [p.x + p.w / 2, p.y + p.h / 2];
-  // Power links.
+  // Power links.  Their wattage labels go on last, so no box covers them.
+  const labels = [];
   for (const L of links) {
     const a = pos[L.from], b = pos[L.to];
     if (!a || !b) continue;
@@ -215,7 +216,7 @@ function renderDiagram(st) {
       svg.appendChild(p);
     }
     const lx = vertical ? x1 + 8 : mx, ly = vertical ? (y1 + y2) / 2 : (y1 + y2) / 2 - 6;
-    svg.appendChild(el("svg:text", { x: lx, y: ly, class: "dval", "text-anchor": vertical ? "start" : "middle" },
+    labels.push(el("svg:text", { x: lx, y: ly, class: "dval", "text-anchor": vertical ? "start" : "middle" },
                        L.w == null ? "" : fmtW(Math.abs(w)) + (reverse ? " ←" : "")));
   }
   // HUB network.
@@ -258,6 +259,7 @@ function renderDiagram(st) {
     g.addEventListener("blur", hideTip);
     svg.appendChild(g);
   }
+  labels.forEach((t) => svg.appendChild(t));
   box.replaceChildren(svg);
   // Shorten any text that would run past its box (the tooltip keeps it whole).
   svg.querySelectorAll(".dgroup").forEach((g) => {
