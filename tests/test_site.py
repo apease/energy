@@ -160,3 +160,21 @@ def test_charge_settings_are_checked_against_the_battery():
     assert "FXR1 cuts out above the battery's maximum" in titles                       # 60 V > 16 x 3.65 V
     inv = sd.equipment["inverters"][0]
     assert inv["targets"] == {"absorb": 57.6, "float": 55.2, "equalize": 56.4} and inv["low_cutout_v"] == 50.0
+
+
+def test_high_battery_cut_in_and_rebulk_are_checked():
+    good = SITE_KIF + """
+(highBatteryCutOutVoltage FXR1 (MeasureFn 58.0 Volt))
+(highBatteryCutInVoltage FXR1 (MeasureFn 56.8 Volt))
+(chargeStageTargetVoltage FM80 FloatChargeStage (MeasureFn 54.4 Volt))
+(rebulkVoltage FM80 (MeasureFn 52.0 Volt))
+"""
+    sd = sitekif.read_site(good)
+    assert not [i for i in sd.issues if i["severity"] == "error"]
+    assert sd.equipment["inverters"][0]["high_cutin_v"] == 56.8
+    assert sd.equipment["charge_controllers"][0]["rebulk_v"] == 52.0
+    bad = good.replace("(MeasureFn 56.8 Volt)", "(MeasureFn 59.0 Volt)").replace(
+        "(rebulkVoltage FM80 (MeasureFn 52.0 Volt))", "(rebulkVoltage FM80 (MeasureFn 55.0 Volt))")
+    titles = {i["title"] for i in sitekif.read_site(bad).issues}
+    assert "FXR1's high-battery cut-in is above its cut-out" in titles
+    assert "FM80's rebulk voltage is not below its float voltage" in titles

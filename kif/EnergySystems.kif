@@ -193,6 +193,50 @@ battery undercharged.")
       (MeasureFn ?F Volt)))
   (greaterThan ?A ?F))
 
+(instance rebulkVoltage BinaryPredicate)
+(domain rebulkVoltage 1 Charger)
+(domain rebulkVoltage 2 PhysicalQuantity)
+(documentation rebulkVoltage EnglishWrittenLanguage "(&%rebulkVoltage ?CHARGER
+?VOLTAGE) means that when the &%Battery that ?CHARGER charges falls below
+?VOLTAGE while ?CHARGER is in its &%FloatChargeStage, ?CHARGER starts a new
+charge cycle in its &%BulkChargeStage, rather than wait for the next day.  An
+example is the rebulk voltage set on an &%OutBackFLEXmax.  It is set below the
+float target (&%chargeStageTargetVoltage).")
+(termFormat EnglishWrittenLanguage rebulkVoltage "rebulk voltage")
+(format EnglishWrittenLanguage rebulkVoltage "the rebulk voltage of %1 is %n %2")
+
+;; Every FLEXmax has a rebulk voltage setting.
+(=>
+  (instance ?C OutBackFLEXmax)
+  (exists (?V)
+    (rebulkVoltage ?C ?V)))
+
+;; Rebulk is below float: a battery held at the float voltage never triggers it.
+(=>
+  (and
+    (rebulkVoltage ?C
+      (MeasureFn ?R Volt))
+    (chargeStageTargetVoltage ?C FloatChargeStage
+      (MeasureFn ?F Volt)))
+  (lessThan ?R ?F))
+
+;; A charger in float whose battery falls below the rebulk voltage starts bulk.
+(=>
+  (and
+    (rebulkVoltage ?C
+      (MeasureFn ?R ?U))
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (holdsDuring ?T
+      (deviceState ?C FloatChargeStage))
+    (holdsDuring ?T
+      (measure ?B
+        (MeasureFn ?V ?U)))
+    (lessThan ?V ?R))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?C BulkChargeStage)))
+
 (instance averageStageChargingPower TernaryPredicate)
 (domain averageStageChargingPower 1 Charging)
 (domain averageStageChargingPower 2 ChargeStageAttribute)
@@ -446,14 +490,149 @@ connection at all.")
 
 (subclass CurrentShunt ResistorElement)
 (documentation CurrentShunt EnglishWrittenLanguage "A &%ResistorElement of very
-low and precisely known resistance, placed in series with a &%Battery, so that
-the small &%Voltage across it is proportional to the &%Current through it.  A
-&%BatteryMonitor reads that voltage to measure how many &%Amperes flow into or
-out of the battery, and its sign gives the direction.")
+low resistance, under 0.01 &%Ohm (the shunts of an &%OutBackFLEXnetDC are 0.1
+milliohm: 50 millivolts at 500 &%Amperes), that carries the &%Current to or from
+a &%Battery, so that the small &%Voltage across it is, in size, that current
+times its resistance.  A &%BatteryMonitor reads that voltage to measure how many
+&%Amperes flow into or out of the battery: the voltage is positive while the
+current flows into the battery and negative while it flows out.")
 (termFormat EnglishWrittenLanguage CurrentShunt "current shunt")
 (termFormat EnglishWrittenLanguage CurrentShunt "shunt")
 
 (typicalPart CurrentShunt BatteryMonitor)
+
+;; A shunt's resistance is very low.
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (measure ?S
+      (MeasureFn ?R Ohm)))
+  (lessThan ?R 0.01))
+
+;; The shunts used with a FLEXnet DC are 0.1 milliohm (50 mV at 500 A).
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (instance ?M OutBackFLEXnetDC)
+    (connected ?S ?M)
+    (measure ?S
+      (MeasureFn ?R Ohm)))
+  (equal ?R 0.0001))
+
+;; Its purpose: a battery monitor measures the current to or from a battery
+;; that flows through it.
+(=>
+  (instance ?S CurrentShunt)
+  (hasPurpose ?S
+    (exists (?E ?B ?M ?MEAS)
+      (and
+        (instance ?E ElectricTransmission)
+        (path ?E ?S)
+        (instance ?B Battery)
+        (or
+          (origin ?E ?B)
+          (destination ?E ?B))
+        (instance ?M BatteryMonitor)
+        (instance ?MEAS Measuring)
+        (instrument ?MEAS ?M)
+        (instrument ?MEAS ?S)
+        (patient ?MEAS ?E)))))
+
+;; Ohm's law for the shunt: the voltage across it is, in size, the current
+;; through it times its resistance.  Untimed (one snapshot), then timed.
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (measure ?S
+      (MeasureFn ?R Ohm))
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (measure ?E
+      (MeasureFn ?I Ampere))
+    (measure ?S
+      (MeasureFn ?V Volt)))
+  (equal
+    (AbsoluteValueFn ?V)
+    (MultiplicationFn ?I ?R)))
+
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (measure ?S
+      (MeasureFn ?R Ohm))
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (holdsDuring ?T
+      (measure ?E
+        (MeasureFn ?I Ampere)))
+    (holdsDuring ?T
+      (measure ?S
+        (MeasureFn ?V Volt))))
+  (equal
+    (AbsoluteValueFn ?V)
+    (MultiplicationFn ?I ?R)))
+
+;; The sign of the voltage gives the direction: positive while current flows
+;; into the battery, negative while it flows out.  Untimed, then timed.
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (instance ?B Battery)
+    (destination ?E ?B)
+    (measure ?E
+      (MeasureFn ?I Ampere))
+    (greaterThan ?I 0)
+    (measure ?S
+      (MeasureFn ?V Volt)))
+  (greaterThan ?V 0))
+
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (instance ?B Battery)
+    (origin ?E ?B)
+    (measure ?E
+      (MeasureFn ?I Ampere))
+    (greaterThan ?I 0)
+    (measure ?S
+      (MeasureFn ?V Volt)))
+  (lessThan ?V 0))
+
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (instance ?B Battery)
+    (destination ?E ?B)
+    (holdsDuring ?T
+      (measure ?E
+        (MeasureFn ?I Ampere)))
+    (greaterThan ?I 0)
+    (holdsDuring ?T
+      (measure ?S
+        (MeasureFn ?V Volt))))
+  (greaterThan ?V 0))
+
+(=>
+  (and
+    (instance ?S CurrentShunt)
+    (instance ?E ElectricTransmission)
+    (path ?E ?S)
+    (instance ?B Battery)
+    (origin ?E ?B)
+    (holdsDuring ?T
+      (measure ?E
+        (MeasureFn ?I Ampere)))
+    (greaterThan ?I 0)
+    (holdsDuring ?T
+      (measure ?S
+        (MeasureFn ?V Volt))))
+  (lessThan ?V 0))
 
 (subclass BatteryMonitor ElectricalMeter)
 (documentation BatteryMonitor EnglishWrittenLanguage "An &%ElectricalMeter that
@@ -1069,10 +1248,32 @@ from &%LowBatteryVoltageFault once its &%Battery voltage has stayed above
 (documentation highBatteryCutOutVoltage EnglishWrittenLanguage
 "(&%highBatteryCutOutVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER stops at
 once, with &%HighBatteryVoltageFault, whenever its &%Battery voltage is above
-?VOLTAGE, and recovers by itself when the voltage falls back below it.  On
-OutBack inverters it is fixed for each model, not a setting.")
+?VOLTAGE, and recovers by itself once the voltage falls to its
+&%highBatteryCutInVoltage.  On older OutBack FX inverters it is fixed for each
+model; on the FXR it is a setting, with a cut-in and a delay.")
 (termFormat EnglishWrittenLanguage highBatteryCutOutVoltage "high battery cut-out voltage")
 (format EnglishWrittenLanguage highBatteryCutOutVoltage "the high battery cut-out voltage of %1 is %n %2")
+
+(instance highBatteryCutInVoltage BinaryPredicate)
+(domain highBatteryCutInVoltage 1 PowerInverter)
+(domain highBatteryCutInVoltage 2 PhysicalQuantity)
+(documentation highBatteryCutInVoltage EnglishWrittenLanguage
+"(&%highBatteryCutInVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER, stopped
+with &%HighBatteryVoltageFault, starts again once its &%Battery voltage has
+fallen to ?VOLTAGE or below.  It is at or below the
+&%highBatteryCutOutVoltage, so the inverter does not switch on and off around
+a single voltage.  For an inverter that restarts as soon as the voltage falls
+below its cut-out, state the cut-in equal to the cut-out.")
+(termFormat EnglishWrittenLanguage highBatteryCutInVoltage "high battery cut-in voltage")
+(format EnglishWrittenLanguage highBatteryCutInVoltage "the high battery cut-in voltage of %1 is %n %2")
+
+(=>
+  (and
+    (highBatteryCutOutVoltage ?I
+      (MeasureFn ?O ?U))
+    (highBatteryCutInVoltage ?I
+      (MeasureFn ?C ?U)))
+  (lessThanOrEqualTo ?C ?O))
 
 (instance minimumACOutputVoltage BinaryPredicate)
 (domain minimumACOutputVoltage 1 PowerInverter)
@@ -1388,8 +1589,8 @@ source passed through its transfer relay.")
       (MeasureFn ?H ?U)))
   (greaterThan ?H ?L))
 
-;; HighBatteryVoltageFault: battery above the high cut-out, for exactly as
-;; long as it stays there.
+;; HighBatteryVoltageFault: battery above the high cut-out stops the
+;; inverter; it stays stopped until the battery falls to the high cut-in.
 
 (=>
   (and
@@ -1408,12 +1609,31 @@ source passed through its transfer relay.")
     (instance ?I PowerInverter)
     (instance ?B Battery)
     (connected ?I ?B)
-    (highBatteryCutOutVoltage ?I
-      (MeasureFn ?L ?U))
+    (highBatteryCutInVoltage ?I
+      (MeasureFn ?C ?U))
     (measure ?B
       (MeasureFn ?V ?U))
-    (lessThanOrEqualTo ?V ?L))
+    (lessThanOrEqualTo ?V ?C))
   (not
+    (deviceState ?I HighBatteryVoltageFault)))
+
+;; Between the cut-in and the cut-out, a stopped inverter stays stopped.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (highBatteryCutInVoltage ?I
+      (MeasureFn ?C ?U))
+    (holdsDuring ?T
+      (deviceState ?I HighBatteryVoltageFault))
+    (holdsDuring
+      (ImmediateFutureFn ?T)
+      (measure ?B
+        (MeasureFn ?V ?U)))
+    (greaterThan ?V ?C))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
     (deviceState ?I HighBatteryVoltageFault)))
 
 ;; OverTemperatureFault: the device, or any component of it, is above its

@@ -62,7 +62,7 @@ USED = {"instance": 2, "hubPort": 2, "ratedContinuousPower": 2, "nominalVoltage"
         "statePowerRange": 4, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
         "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2,
         "chargeStageTargetVoltage": 3, "lowBatteryCutOutVoltage": 2, "lowBatteryCutInVoltage": 2,
-        "highBatteryCutOutVoltage": 2}
+        "highBatteryCutOutVoltage": 2, "highBatteryCutInVoltage": 2, "rebulkVoltage": 2}
 STAGE_NAMES = {"BulkChargeStage": "bulk", "AbsorbChargeStage": "absorb", "FloatChargeStage": "float",
                "EqualizeChargeStage": "equalize"}
 #: Recommended charge voltages per cell (low, high), as in EnergySystems.kif section 8
@@ -631,8 +631,20 @@ def _charge_settings(sd: "SiteDescription", facts: Dict, eq: Dict, src) -> None:
         chargers[dev].setdefault("targets", {})[STAGE_NAMES[stage]] = v
         src(dev, f"target:{STAGE_NAMES[stage]}", st)
     invs = {i["id"]: i for i in eq["inverters"]}
+    for st in facts.get("rebulkVoltage", []):
+        dev, v = st.form[1], _measure(st.form[2], {"Volt": 1.0})
+        if dev not in chargers or v is None:
+            sd.issues.append(_issue("error", "rebulkVoltage needs a charger and (MeasureFn N Volt)", st.text, st.line))
+            continue
+        chargers[dev]["rebulk_v"] = v
+        src(dev, "rebulk_v", st)
+        fl = (chargers[dev].get("targets") or {}).get("float")
+        if fl is not None and v >= fl:
+            sd.issues.append(_issue("error", f"{dev}'s rebulk voltage is not below its float voltage",
+                                    f"rebulk {v:g} V, float {fl:g} V: a battery held at float would rebulk "
+                                    "at once.", None, sd.cite(dev, "rebulk_v") + sd.cite(dev, "target:float")))
     for rel, key in (("lowBatteryCutOutVoltage", "low_cutout_v"), ("lowBatteryCutInVoltage", "low_cutin_v"),
-                     ("highBatteryCutOutVoltage", "high_cutout_v")):
+                     ("highBatteryCutOutVoltage", "high_cutout_v"), ("highBatteryCutInVoltage", "high_cutin_v")):
         for st in facts.get(rel, []):
             dev, v = st.form[1], _measure(st.form[2], {"Volt": 1.0})
             if dev not in invs or v is None:
@@ -683,6 +695,11 @@ def _charge_settings(sd: "SiteDescription", facts: Dict, eq: Dict, src) -> None:
                                         f"{lo:g}–{hi:g} V per cell ({lo * n:.1f}–{hi * n:.1f} V).", None, cite))
     for dev, inv in invs.items():
         lo_out, lo_in, hi_out = inv.get("low_cutout_v"), inv.get("low_cutin_v"), inv.get("high_cutout_v")
+        hi_in = inv.get("high_cutin_v")
+        if hi_out and hi_in and hi_in > hi_out:
+            sd.issues.append(_issue("error", f"{dev}'s high-battery cut-in is above its cut-out",
+                                    f"cut-out {hi_out:g} V, cut-in {hi_in:g} V: the cut-in must be at or below the "
+                                    "cut-out.", None, sd.cite(dev, "high_cutout_v") + sd.cite(dev, "high_cutin_v")))
         if lo_out and lo_in and lo_in <= lo_out:
             sd.issues.append(_issue("error", f"{dev}'s low-battery cut-in is not above its cut-out",
                                     f"cut-out {lo_out:g} V, cut-in {lo_in:g} V", None,

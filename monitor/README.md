@@ -188,10 +188,11 @@ The description replaces the JSON equipment and loads. The JSON file still holds
 
 Batteries can also carry `maximumCellVoltage`, `minimumCellVoltage` and `chargingTemperatureRange`, and a `BatteryManagementSystem` that manages the bank can carry `chargeCurrentLimit` and `dischargeCurrentLimit`. The alerts use these limits: voltage per cell, charging outside the temperature range, and current near or above the BMS's limits.
 
-Chargers can carry their stage voltages, `(chargeStageTargetVoltage FXR1 AbsorbChargeStage (MeasureFn 57.6 Volt))`, and inverters their battery cut-outs (`lowBatteryCutOutVoltage`, `lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`). These are checked against the battery:
+Chargers can carry their stage voltages, `(chargeStageTargetVoltage FXR1 AbsorbChargeStage (MeasureFn 57.6 Volt))`, and their rebulk voltage (`rebulkVoltage`), and inverters their battery cut-outs and cut-ins (`lowBatteryCutOutVoltage`, `lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `highBatteryCutInVoltage`). These are checked against the battery:
 - **Stage voltages** are compared per cell with the chemistry's recommended range (EnergySystems.kif section 8) and with the battery's maximum cell voltage. Float gets extra room above, since makers often float LiFePO4 a little higher.
 - **Equalize settings** on a battery that must not be equalized are noted.
-- **Cut-outs** below the battery's minimum, or above its maximum, are flagged.
+- **Cut-outs** below the battery's minimum, or above its maximum, are flagged, as is a high-battery cut-in above its cut-out.
+- **Rebulk voltages** at or above the charger's float voltage are flagged.
 
 The alerts warn as the battery nears an inverter's cut-out.
 

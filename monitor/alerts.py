@@ -107,9 +107,11 @@ def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Option
                 out.append(_a(f"{inv['id']}:lowcut", "warning", f"Battery near {inv['id']}'s low-battery cut-out",
                               f"{vb:.1f} V; {inv['id']} stops inverting at {lo:g} V."))
         if vb and hi and vb > hi - 0.5:
+            hin = inv.get("high_cutin_v")
+            restart = f" and restarts once the battery falls to {hin:g} V" if hin else ""
             out.append(_a(f"{inv['id']}:highcut", "serious" if vb >= hi else "warning",
                           f"Battery {'at' if vb >= hi else 'near'} {inv['id']}'s high-battery cut-out",
-                          f"{vb:.1f} V; {inv['id']} stops inverting at {hi:g} V."))
+                          f"{vb:.1f} V; {inv['id']} stops inverting at {hi:g} V{restart}."))
 
     rated_inv = sum(float(i.get("rated_w") or 0) for i in eq.get("inverters") or [])
     load = snap.get("load_w")

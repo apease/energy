@@ -344,7 +344,7 @@ Rules include:
 - a fault on an inverter means it is not inverting;
 - **fault and warning criteria** (section 5a of the file, from the FXR manual's Tables 7–9 and pp. 22–23). They are stated over three groups of new relations:
   - readings: `acOutputVoltage`, `acOutputCurrent`, `acInputVoltage`, `acInputFrequency`, `acInputCurrent`, `sensorReading`;
-  - limits: `lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `minimumACOutputVoltage`, `maximumOutputSurgeCurrent`, `acInputVoltageAcceptanceRange`, `acInputFrequencyAcceptanceRange`, `acInputCurrentLimit`, `maximumOperatingTemperature`, `maximumArrayVoltage`, `fanOnTemperature`, `validReadingRange`, `minimumSensorResistance`, `communicationTimeout`;
+  - limits: `lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `highBatteryCutInVoltage`, `minimumACOutputVoltage`, `maximumOutputSurgeCurrent`, `acInputVoltageAcceptanceRange`, `acInputFrequencyAcceptanceRange`, `acInputCurrentLimit`, `maximumOperatingTemperature`, `maximumArrayVoltage`, `fanOnTemperature`, `validReadingRange`, `minimumSensorResistance`, `communicationTimeout`;
   - structure: `stackedWith`, `StackMasterRole`, `acInputSource` and `acOutputSuppliedBy`.
 
   The criterion for each state:
@@ -357,7 +357,7 @@ Rules include:
 | `StackingFault` | stacked inverters, none of them `StackMasterRole` |
 | `PhaseLossFault` | a stacked inverter is told by its master to transfer, and finds no AC source, or a different one, at its input |
 | `LowBatteryVoltageFault` | battery below `lowBatteryCutOutVoltage` for 5 minutes while inverting on its own; cleared by 10 minutes above `lowBatteryCutInVoltage` |
-| `HighBatteryVoltageFault` | battery above `highBatteryCutOutVoltage`, and only while it stays there |
+| `HighBatteryVoltageFault` | battery above `highBatteryCutOutVoltage`; it ends once the battery falls to the `highBatteryCutInVoltage` (state the cut-in equal to the cut-out for an inverter that restarts straight away) |
 | `OverTemperatureFault` | the device, or a part of it, above its `maximumOperatingTemperature` (FXR: transformer 125 °C, output FETs and capacitors 95 °C) |
 | `HighArrayVoltageFault` | array voltage above the controller's `maximumArrayVoltage` |
 | `ShortedBatteryTemperatureSensorFault` | the charger's temperature sensor below its `minimumSensorResistance` |
@@ -376,6 +376,8 @@ Rules include:
 - sell mode implies a `GridExport` with the inverter as instrument;
 - silent means not charging;
 - within one charge cycle, the average charging power is highest in bulk, lower in absorb and lowest in float (`averageStageChargingPower`), and a charger's absorb target voltage is above its float target;
+- a charger in float whose battery falls below its `rebulkVoltage` starts a new bulk charge, and the rebulk voltage is below the float voltage (every FLEXmax has one);
+- a `CurrentShunt` has a resistance under 0.01 Ω (0.1 mΩ for a FLEXnet DC's). The voltage across it is, in size, the current through it times its resistance, and it is positive while current flows into the battery and negative while it flows out;
 - equalization is only for an `EqualizableBattery`: flooded lead-acid is one, lithium-ion (including LiFePO4) never is, and sealed VRLA is not unless its maker approves. Equalizing a LiFePO4 bank is therefore flagged as inconsistent;
 - battery management (section 9 of the file, after Wikipedia's [Battery management system](https://en.wikipedia.org/wiki/Battery_management_system)):
   - **Protection states.** The BMS enters the matching protection state when a cell reads above `maximumCellVoltage` or below `minimumCellVoltage`, when the battery's temperature is outside `chargingTemperatureRange`, or when the current is above the `chargeCurrentLimit` or `dischargeCurrentLimit`.
@@ -476,7 +478,14 @@ Rules include:
 | `stateOfHealth` 120 | Inconsistent, so it is flagged |
 | ∀b SmartBatteryPack(b) → ∃m BatteryManagementSystem(m) ∧ part(m, b) | Proved |
 | FXR battery 67 V with a 66 V high cut-out ⊢ `HighBatteryVoltageFault` | Proved |
-| Same fault reported at 52 V | Inconsistent, so the report is flagged |
+| Same fault reported at 52 V, with a 64 V high cut-in | Inconsistent, so the report is flagged (without a cut-in, a stopped inverter's state below the cut-out depends on what came before, so there is no contradiction) |
+| 56.0 V, cut-out 58 V, cut-in 56.8 V ⊢ no `HighBatteryVoltageFault` | Proved |
+| 57.5 V, between that cut-in and cut-out, for fault or no fault (negative control) | Neither proved (timeout), as it should be |
+| High cut-in 59 V above the 58 V cut-out | Inconsistent |
+| Rebulk 55 V above a 54.4 V float | Inconsistent; at 52 V (negative control), no contradiction |
+| 0.5 Ω `CurrentShunt` | Inconsistent; at 0.0001 Ω (negative control), no contradiction |
+| −0.01 V across a shunt while 100 A flows into the battery | Inconsistent; while it flows out (negative control), no contradiction |
+| 0.02 V across a 0.0001 Ω shunt carrying 100 A | Inconsistent; at 0.01 V (negative control), no contradiction |
 | Battery 60 V (negative control) | Not proved (timeout), as it should be |
 | Inverting at 95 V output, minimum 108 V ⊢ low-output criterion met | Proved |
 | 120 A output, 70 A surge limit ⊢ shorted-output criterion met | Proved |
