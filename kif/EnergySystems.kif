@@ -832,10 +832,11 @@ or to use less electricity from the grid.")
 (=>
   (instance ?S SolarBatteryPowerSystem)
   (hasPurpose ?S
-    (exists (?X ?E)
+    (exists (?X ?P ?E)
       (and
         (instance ?X ElectricTransmission)
-        (origin ?X ?S)
+        (systemPart ?P ?S)
+        (origin ?X ?P)
         (instance ?E Electricity)
         (objectTransferred ?X ?E)))))
 
@@ -854,17 +855,19 @@ or to use less electricity from the grid.")
 
 (subclass GridImport ElectricTransmission)
 (documentation GridImport EnglishWrittenLanguage "An &%ElectricTransmission
-whose &%origin is an &%ElectricalGrid, i.e. electricity bought from the utility.
+whose &%origin is part of an &%ElectricalGrid (a &%systemPart of it), i.e.
+electricity bought from the utility.
 The 'buy current' reported by an &%InverterCharger is the &%measure, in amperes,
 of such a transfer.")
 (termFormat EnglishWrittenLanguage GridImport "grid import")
 
 (=>
   (instance ?X GridImport)
-  (exists (?G)
+  (exists (?G ?P)
     (and
       (instance ?G ElectricalGrid)
-      (origin ?X ?G))))
+      (systemPart ?P ?G)
+      (origin ?X ?P))))
 
 (subclass GridExport ElectricTransmission)
 (documentation GridExport EnglishWrittenLanguage "An &%ElectricTransmission
@@ -895,26 +898,31 @@ differ between battery chemistries): &%BulkChargeStage,
 
 (instance BulkChargeStage ChargeStageAttribute)
 (documentation BulkChargeStage EnglishWrittenLanguage "The
-&%ChargeStageAttribute in which a &%Charger delivers as much current as it can,
-or as its source allows, while the voltage of the &%Battery rises toward the
-absorb target. The battery is roughly 80 percent charged at the end of this
-stage.")
+&%ChargeStageAttribute in which a &%Charger is not yet holding a voltage: it
+delivers as much current as it can, or as its source allows, and the voltage of
+its &%Battery stays at or below the absorb target (see
+&%chargeStageTargetVoltage) until the stage ends. The battery is roughly 80
+percent charged at the end of this stage.")
 (termFormat EnglishWrittenLanguage BulkChargeStage "bulk")
 (termFormat EnglishWrittenLanguage BulkChargeStage "bulk charging")
 
 (instance AbsorbChargeStage ChargeStageAttribute)
 (documentation AbsorbChargeStage EnglishWrittenLanguage "The
 &%ChargeStageAttribute in which a &%Charger holds the &%Battery at its absorb
-target voltage (see &%chargeStageTargetVoltage) while the charging current
-tapers off, until the battery is full or a time limit expires.")
+target voltage (see &%chargeStageTargetVoltage), never above it, while the
+charging current tapers off: as long as the voltage is held at the target, the
+current into the battery does not rise. It lasts until the battery is full or a
+time limit expires.")
 (termFormat EnglishWrittenLanguage AbsorbChargeStage "absorb")
 (termFormat EnglishWrittenLanguage AbsorbChargeStage "absorption")
 
 (instance FloatChargeStage ChargeStageAttribute)
 (documentation FloatChargeStage EnglishWrittenLanguage "The
 &%ChargeStageAttribute in which a &%Charger holds a full &%Battery at a lower
-float voltage, which supplies only enough current to make up for self-discharge
-and loads, so that the battery stays full without being damaged.")
+float voltage (see &%chargeStageTargetVoltage), never above it. While the
+voltage is held there, the charger supplies only enough current to make up for
+self-discharge and loads, so the battery's &%stateOfCharge stays the same and
+the battery stays full without being damaged.")
 (termFormat EnglishWrittenLanguage FloatChargeStage "float")
 
 (instance EqualizeChargeStage ChargeStageAttribute)
@@ -940,6 +948,222 @@ night when its &%PhotovoltaicArray produces no power.")
 
 (contraryAttribute BulkChargeStage AbsorbChargeStage FloatChargeStage
   EqualizeChargeStage SilentChargeStage)
+
+;; Charge-stage voltages and currents.  The rules are about a battery that
+;; has one charger (another charger may hold a higher target) and a charger
+;; without a remote temperature sensor (one that has it moves its targets
+;; away from their 25 degree values).
+
+;; In bulk the battery is at or below the absorb target.
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?VT Volt))
+    (deviceState ?C BulkChargeStage)
+    (measure ?B
+      (MeasureFn ?V Volt)))
+  (lessThanOrEqualTo ?V ?VT))
+
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?VT Volt))
+    (holdsDuring ?T
+      (and
+        (deviceState ?C BulkChargeStage)
+        (measure ?B
+          (MeasureFn ?V Volt)))))
+  (lessThanOrEqualTo ?V ?VT))
+
+;; In absorb the battery is held at, never above, the absorb target.
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?VT Volt))
+    (deviceState ?C AbsorbChargeStage)
+    (measure ?B
+      (MeasureFn ?V Volt)))
+  (lessThanOrEqualTo ?V ?VT))
+
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?VT Volt))
+    (holdsDuring ?T
+      (and
+        (deviceState ?C AbsorbChargeStage)
+        (measure ?B
+          (MeasureFn ?V Volt)))))
+  (lessThanOrEqualTo ?V ?VT))
+
+;; In float the battery is held at, never above, the float target.
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C FloatChargeStage
+      (MeasureFn ?VT Volt))
+    (deviceState ?C FloatChargeStage)
+    (measure ?B
+      (MeasureFn ?V Volt)))
+  (lessThanOrEqualTo ?V ?VT))
+
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C FloatChargeStage
+      (MeasureFn ?VT Volt))
+    (holdsDuring ?T
+      (and
+        (deviceState ?C FloatChargeStage)
+        (measure ?B
+          (MeasureFn ?V Volt)))))
+  (lessThanOrEqualTo ?V ?VT))
+
+;; While absorb holds the battery at the target, the current into it does
+;; not rise.
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C AbsorbChargeStage
+      (MeasureFn ?VT Volt))
+    (holdsDuring ?T
+      (and
+        (deviceState ?C AbsorbChargeStage)
+        (measure ?B
+          (MeasureFn ?VT Volt))))
+    (instance ?CH Charging)
+    (instrument ?CH ?C)
+    (destination ?CH ?B)
+    (temporalPart ?T1 ?T)
+    (temporalPart ?T2 ?T)
+    (earlier ?T1 ?T2)
+    (holdsDuring ?T1
+      (measure ?CH
+        (MeasureFn ?A1 Ampere)))
+    (holdsDuring ?T2
+      (measure ?CH
+        (MeasureFn ?A2 Ampere))))
+  (lessThanOrEqualTo ?A2 ?A1))
+
+;; While float holds the battery at the float target, its state of charge
+;; does not change: the charger only makes up for self-discharge and loads.
+(=>
+  (and
+    (instance ?C Charger)
+    (instance ?B Battery)
+    (connected ?C ?B)
+    (not
+      (exists (?C2)
+        (and
+          (instance ?C2 Charger)
+          (connected ?C2 ?B)
+          (not
+            (equal ?C2 ?C)))))
+    (not
+      (exists (?CAB)
+        (temperatureSensorCable ?C ?CAB)))
+    (chargeStageTargetVoltage ?C FloatChargeStage
+      (MeasureFn ?VF Volt))
+    (holdsDuring ?T
+      (and
+        (deviceState ?C FloatChargeStage)
+        (measure ?B
+          (MeasureFn ?VF Volt))))
+    (holdsDuring
+      (BeginFn ?T)
+      (stateOfCharge ?B ?N1))
+    (holdsDuring
+      (EndFn ?T)
+      (stateOfCharge ?B ?N2)))
+  (equal ?N1 ?N2))
 
 (=>
   (deviceState ?C SilentChargeStage)
@@ -1081,8 +1305,8 @@ and within limits (OutBack's 'AC Use').")
 (instance ACInputDropped DeviceStateAttribute)
 (documentation ACInputDropped EnglishWrittenLanguage "The &%DeviceStateAttribute
 of an &%InverterCharger that has disconnected from its AC source, because the
-source is missing or out of limits, or because a person told it to
-(OutBack's 'AC Drop').")
+source is missing or out of limits, because its input mode disconnects it (see
+&%MiniGridInputMode), or because a person told it to (OutBack's 'AC Drop').")
 (termFormat EnglishWrittenLanguage ACInputDropped "AC dropped")
 
 (contraryAttribute ACInputInUse ACInputDropped)
@@ -1270,6 +1494,27 @@ that it will overheat at high load.")
 ;; inside holdsDuring.
 ;; ---------------------------------------------------------------------------
 
+(instance stateCriterionMet BinaryPredicate)
+(domain stateCriterionMet 1 Device)
+(domain stateCriterionMet 2 DeviceStateAttribute)
+(documentation stateCriterionMet EnglishWrittenLanguage "(&%stateCriterionMet
+?DEVICE ?STATE) means that the condition under which ?DEVICE takes the
+&%DeviceStateAttribute ?STATE is met, so that the device takes that state
+immediately afterwards.  It is the snapshot form of a rule whose condition
+holds over an interval and whose state follows it, such as an inverter in
+&%MiniGridInputMode connecting to the grid (&%ACInputInUse) after its battery
+has been low for a while.  &%faultCriterionMet is the case of faults and
+warnings.")
+(termFormat EnglishWrittenLanguage stateCriterionMet "state criterion met")
+(format EnglishWrittenLanguage stateCriterionMet "the criterion for %2 is %n met by %1")
+
+(=>
+  (holdsDuring ?T
+    (stateCriterionMet ?D ?S))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?D ?S)))
+
 (instance faultCriterionMet BinaryPredicate)
 (domain faultCriterionMet 1 Device)
 (domain faultCriterionMet 2 DeviceStateAttribute)
@@ -1282,6 +1527,8 @@ overload, from the state it leads to, the inverter having stopped with
 &%LowACOutputVoltageFault.")
 (termFormat EnglishWrittenLanguage faultCriterionMet "fault criterion met")
 (format EnglishWrittenLanguage faultCriterionMet "the criterion for %2 is %n met by %1")
+
+(subrelation faultCriterionMet stateCriterionMet)
 
 (=>
   (holdsDuring ?T
@@ -1643,7 +1890,7 @@ source, and the others follow it.")
 
 (instance acInputSource BinaryPredicate)
 (domain acInputSource 1 PowerInverter)
-(domain acInputSource 2 Object)
+(domain acInputSource 2 Physical)
 (documentation acInputSource EnglishWrittenLanguage "(&%acInputSource ?INVERTER
 ?SOURCE) means that ?SOURCE, such as the &%ElectricalGrid or an
 &%EngineGenerator, is present and live at the AC input terminals of
@@ -2141,15 +2388,195 @@ that wants its lights and refrigerator to stay on during outages.")
 
 (instance MiniGridInputMode InverterInputModeAttribute)
 (documentation MiniGridInputMode EnglishWrittenLanguage "The
-&%InverterInputModeAttribute in which an &%InverterCharger rejects the
-&%ElectricalGrid and runs from its &%Battery and renewable energy, connecting
-to the grid only when the battery voltage stays below a set point, and
-disconnecting again after a full charge cycle.  It works only when the
-renewable source is larger than the loads, and it conflicts with the system
+&%InverterInputModeAttribute in which an &%InverterCharger leaves the
+&%ElectricalGrid unused and runs its loads from its &%Battery and renewable
+energy. It connects to the grid (&%ACInputInUse) only after the battery voltage
+has stayed below its &%miniGridConnectVoltage for its &%miniGridConnectDelay,
+and it disconnects again (&%ACInputDropped) when its charger completes a full
+charge cycle by reaching &%FloatChargeStage. OutBack advises using it only when
+the renewable source is larger than the loads, and not together with the system
 controller's high-battery transfer, grid-use-time and load-grid-transfer
-functions.  A homeowner uses it to live mostly off the grid while keeping
-the grid as a fallback.")
+functions. A homeowner uses it to live mostly off the grid while keeping the
+grid as a fallback.")
 (termFormat EnglishWrittenLanguage MiniGridInputMode "Mini Grid input mode")
+
+(instance miniGridConnectVoltage BinaryPredicate)
+(domain miniGridConnectVoltage 1 PowerInverter)
+(domain miniGridConnectVoltage 2 PhysicalQuantity)
+(documentation miniGridConnectVoltage EnglishWrittenLanguage
+"(&%miniGridConnectVoltage ?INVERTER ?VOLTAGE) means that ?INVERTER, in
+&%MiniGridInputMode, connects to the &%ElectricalGrid once the voltage of its
+&%Battery has stayed below ?VOLTAGE for its &%miniGridConnectDelay.")
+(termFormat EnglishWrittenLanguage miniGridConnectVoltage "Mini Grid connect voltage")
+(format EnglishWrittenLanguage miniGridConnectVoltage "the Mini Grid connect voltage of %1 is %n %2")
+
+(=>
+  (miniGridConnectVoltage ?I
+    (MeasureFn ?N ?U))
+  (equal ?U Volt))
+
+(instance miniGridConnectDelay BinaryPredicate)
+(domain miniGridConnectDelay 1 PowerInverter)
+(domain miniGridConnectDelay 2 TimeDuration)
+(documentation miniGridConnectDelay EnglishWrittenLanguage
+"(&%miniGridConnectDelay ?INVERTER ?DURATION) means that ?INVERTER, in
+&%MiniGridInputMode, connects to the &%ElectricalGrid only after the voltage of
+its &%Battery has stayed below its &%miniGridConnectVoltage for ?DURATION.")
+(termFormat EnglishWrittenLanguage miniGridConnectDelay "Mini Grid connect delay")
+(format EnglishWrittenLanguage miniGridConnectDelay "the Mini Grid connect delay of %1 is %n %2")
+
+;; Mini Grid: connect after the battery has been below the connect voltage
+;; for the connect delay.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (instance ?G ElectricalGrid)
+    (miniGridConnectVoltage ?I
+      (MeasureFn ?L ?U))
+    (miniGridConnectDelay ?I
+      (MeasureFn ?D MinuteDuration))
+    (duration ?T
+      (MeasureFn ?DT MinuteDuration))
+    (greaterThanOrEqualTo ?DT ?D)
+    (holdsDuring ?T
+      (and
+        (inverterInputMode ?I MiniGridInputMode)
+        (acInputSource ?I ?G)
+        (forall (?V)
+          (=>
+            (measure ?B
+              (MeasureFn ?V ?U))
+            (lessThan ?V ?L))))))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (deviceState ?I ACInputInUse)))
+
+;; Snapshot form: the highest battery voltage over a window at least as long
+;; as the delay was below the connect voltage.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (instance ?G ElectricalGrid)
+    (inverterInputMode ?I MiniGridInputMode)
+    (acInputSource ?I ?G)
+    (miniGridConnectVoltage ?I
+      (MeasureFn ?L ?U))
+    (miniGridConnectDelay ?I
+      (MeasureFn ?D MinuteDuration))
+    (maxMeasureDuring ?B ?T
+      (MeasureFn ?V ?U))
+    (lessThan ?V ?L)
+    (duration ?T
+      (MeasureFn ?DT MinuteDuration))
+    (greaterThanOrEqualTo ?DT ?D))
+  (stateCriterionMet ?I ACInputInUse))
+
+;; Only then: whenever a Mini Grid inverter is using the grid, the battery was
+;; below the connect voltage for the delay at some earlier time.
+(=>
+  (and
+    (instance ?I PowerInverter)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (miniGridConnectVoltage ?I
+      (MeasureFn ?L ?U))
+    (miniGridConnectDelay ?I
+      (MeasureFn ?D MinuteDuration))
+    (holdsDuring ?T
+      (and
+        (inverterInputMode ?I MiniGridInputMode)
+        (deviceState ?I ACInputInUse))))
+  (exists (?T0 ?DT)
+    (and
+      (earlier ?T0 ?T)
+      (duration ?T0
+        (MeasureFn ?DT MinuteDuration))
+      (greaterThanOrEqualTo ?DT ?D)
+      (holdsDuring ?T0
+        (forall (?V)
+          (=>
+            (measure ?B
+              (MeasureFn ?V ?U))
+            (lessThan ?V ?L)))))))
+
+;; Disconnect when the charger reaches float.
+(=>
+  (and
+    (holdsDuring ?T
+      (and
+        (inverterInputMode ?I MiniGridInputMode)
+        (deviceState ?I ACInputInUse)))
+    (holdsDuring
+      (EndFn ?T)
+      (deviceState ?I FloatChargeStage)))
+  (holdsDuring
+    (ImmediateFutureFn ?T)
+    (not
+      (deviceState ?I ACInputInUse))))
+
+(=>
+  (and
+    (inverterInputMode ?I MiniGridInputMode)
+    (deviceState ?I ACInputInUse)
+    (deviceState ?I FloatChargeStage))
+  (stateCriterionMet ?I ACInputDropped))
+
+;; Off the grid, a Mini Grid inverter that is on and not stopped by a fault
+;; runs its loads from its battery.
+(=>
+  (and
+    (inverterInputMode ?I MiniGridInputMode)
+    (instance ?B Battery)
+    (connected ?I ?B)
+    (not
+      (deviceState ?I ACInputInUse))
+    (not
+      (deviceState ?I DeviceOff))
+    (not
+      (exists (?F)
+        (and
+          (instance ?F PowerSystemFaultAttribute)
+          (deviceState ?I ?F)))))
+  (and
+    (or
+      (deviceState ?I InvertingMode)
+      (deviceState ?I InverterSearchMode))
+    (exists (?X)
+      (and
+        (instance ?X ElectricTransmission)
+        (origin ?X ?B)
+        (destination ?X ?I)))))
+
+(=>
+  (and
+    (holdsDuring ?T
+      (and
+        (inverterInputMode ?I MiniGridInputMode)
+        (not
+          (deviceState ?I ACInputInUse))
+        (not
+          (deviceState ?I DeviceOff))
+        (not
+          (exists (?F)
+            (and
+              (instance ?F PowerSystemFaultAttribute)
+              (deviceState ?I ?F))))))
+    (instance ?B Battery)
+    (connected ?I ?B))
+  (holdsDuring ?T
+    (and
+      (or
+        (deviceState ?I InvertingMode)
+        (deviceState ?I InverterSearchMode))
+      (exists (?X)
+        (and
+          (instance ?X ElectricTransmission)
+          (origin ?X ?B)
+          (destination ?X ?I))))))
 
 (instance GridZeroInputMode InverterInputModeAttribute)
 (documentation GridZeroInputMode EnglishWrittenLanguage "The
@@ -2311,11 +2738,14 @@ energy instead of buying grid power, where selling is not allowed.")
     (instance ?B Battery)
     (connected ?I ?B))
   (modalAttribute
-    (exists (?CH)
+    (exists (?CH ?P)
       (and
         (instance ?CH Charging)
         (instrument ?CH ?I)
-        (origin ?CH ?SRC)
+        (or
+          (equal ?P ?SRC)
+          (systemPart ?P ?SRC))
+        (origin ?CH ?P)
         (destination ?CH ?B))) Possibility))
 
 (=>
@@ -2335,11 +2765,14 @@ energy instead of buying grid power, where selling is not allowed.")
       (connected ?I ?B))
     (holdsDuring ?T
       (modalAttribute
-        (exists (?CH)
+        (exists (?CH ?P)
           (and
             (instance ?CH Charging)
             (instrument ?CH ?I)
-            (origin ?CH ?SRC)
+            (or
+              (equal ?P ?SRC)
+              (systemPart ?P ?SRC))
+            (origin ?CH ?P)
             (destination ?CH ?B))) Possibility))))
 
 ;; UPS and Backup modes: when the AC source fails, an inverter that is on and
@@ -3504,10 +3937,11 @@ current minus charger current), summed over inverters and legs.")
     (averageLoadPower ?S ?I ?W)
     (duration ?I
       (MeasureFn ?H HourDuration)))
-  (exists (?X)
+  (exists (?X ?P)
     (and
       (instance ?X ElectricTransmission)
-      (origin ?X ?S)
+      (systemPart ?P ?S)
+      (origin ?X ?P)
       (equal
         (WhenFn ?X) ?I)
       (forall (?L)

@@ -446,7 +446,15 @@ Rules include:
   - An MPPT controller's array voltage is above its battery's while it charges.
   - Typical power ranges are `Likely` draws.
 
-  Where a claim could not be stated, the definition was narrowed. The idle-power comparisons of the UPS and Backup modes were dropped, and unit names in explanatory asides became plain words. Mini Grid mode's grid reconnection and the charge stages' descriptions of current are still prose without axioms.
+  Where a claim could not be stated, the definition was narrowed. The idle-power comparisons of the UPS and Backup modes were dropped, and unit names in explanatory asides became plain words.
+
+  Later the same day, two more parts were formalized:
+  - **Mini Grid.** `miniGridConnectVoltage` and `miniGridConnectDelay` were added. The inverter connects to the grid after the battery has stayed below the set point for the delay, only then, and disconnects when its charger reaches float. Off the grid, it inverts from the battery.
+  - **Charge stages.** For a battery with one charger and no remote temperature sensor, the battery is at or below the absorb target in bulk and absorb, and at or below the float target in float. While absorb holds the target voltage, the charging current does not rise. While float holds the float voltage, the state of charge does not change.
+
+  `stateCriterionMet` generalizes `faultCriterionMet` to state changes such as connecting to the grid.
+
+  What remains prose: that bulk delivers "as much current as it can" is stated only as "not yet holding a voltage", along with the 80 percent figure at the end of bulk and OutBack's advice on when to use Mini Grid.
 - **Prover tests** (Vampire subprocess, 30 s):
 
 | Test | Result |
@@ -500,7 +508,16 @@ Rules include:
 | `UPSInputMode`, no AC source, on and not faulted ⊢ `InvertingMode` | Proved; when the inverter is off (negative control), not proved (timeout) |
 | FLEXmax in bulk from a 40 V array into a 52.8 V battery | Inconsistent (an MPPT controller only steps down); from 86 V (negative control), no contradiction |
 | `examples/site.kif` and the private site description, all statements | No contradiction (60 s) |
-| 24-cell `LeadAcidWetBattery` ⊢ nominal 48 V | Timeout: the same `MeasureFn` arithmetic limit as the `AmpereHour` row below |
+| 24-cell `LeadAcidWetBattery` ⊢ nominal 48 V | Timeout through `sumo ask`. Run directly in Vampire, the TPTP proves 48 V and rejects 50 V once `(nominalCellVoltage LeadAcidBattery 2)` is selected and a numeral is typed as an `Integer` (see the note below the table) |
+| The unit, support, failover and MPPT rows above, rerun with `-uwa one_side_interpreted` | Same results |
+| *Mini Grid and charge stages (2026-12-26, Vampire with `-uwa one_side_interpreted`, 60 s):* | |
+| `MiniGridInputMode`, grid present, battery at most 49.5 V for 15 min, connect voltage 50 V, delay 10 min ⊢ the criterion for `ACInputInUse` | Proved; at 50.5 V, or over 5 min (negative controls), not proved (timeout) |
+| `MiniGridInputMode`, `ACInputInUse` and `FloatChargeStage` ⊢ the criterion for `ACInputDropped` | Proved; in `BulkChargeStage` (negative control), not proved (timeout) |
+| `MiniGridInputMode` off the grid, on and not faulted ⊢ inverting or searching | Proved; while `ACInputInUse` (negative control), not proved (timeout) |
+| FLEXmax, the battery's only charger, no temperature sensor, absorb target 54.8 V: in bulk or absorb with the battery at 55.5 V | Inconsistent, so each is flagged; in bulk at 53.0 V (negative control), no contradiction |
+| Same in absorb at 55.5 V with a second charger on the battery (negative control) | No contradiction: the rule is only about a battery's only charger |
+| Float target 54.4 V, battery at 54.6 V | Inconsistent; at 54.4 V (negative control), no contradiction |
+| `tests/test_prover_section12.py` after these changes | 24 passed |
 | Battery 60 V (negative control) | Not proved (timeout), as it should be |
 | Inverting at 95 V output, minimum 108 V ⊢ low-output criterion met | Proved |
 | 120 A output, 70 A surge limit ⊢ shorted-output criterion met | Proved |
@@ -535,13 +552,16 @@ Rules include:
 | `typicalFaultCause Chewing BulkChargeStage` (not a fault or warning) | Inconsistent, so it is flagged |
 | ∀ device, state and process with those types: `faultCausedBy` ⊢ `deviceState` | Proved |
 | The modal event rules (possibilities) | Not tested: the FOF and TFF translations drop `modalAttribute` |
-| 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
+| 2 `AmpereHour` = 7200 `Coulomb` | Timeout with Vampire's default options; proved with `-uwa one_side_interpreted` (see the note below the table) |
 
 Two sigma-rs behaviours shaped how the rules are written:
 
 - **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.  For the same reason it states that `Volt`, `Ampere` and `Hertz` are different, so that each voltage, current and frequency relation, which requires its quantity in that unit, can reject a quantity in another.
 - **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
 - **Type guards (sumo 2.4.5).** Every translated rule now applies only to arguments of the types its relations declare. A rule about `(faultCausedBy ?D ?F ?P)` fires only when ?D is provably a `Device`, ?F a `DeviceStateAttribute` and ?P a `Process`. Universally quantified test conjectures must therefore state those types. Facts whose type follows only through a long subclass chain need more time: the rat test proves in 120 s, because `Chewing` is a `Process` only by way of `BodyMotion` and `Motion`. Under 2.4.1, both proved in 30 s without these changes.
+- **Unit conversions need unification with abstraction.** Arithmetic over `MeasureFn` translates correctly to TFF (`$product`, `$to_real`). But Vampire's default ordering keeps `MeasureFn($product(X,3600),Coulomb)` as the larger side of the `AmpereHour` equation, so `7200.0` never unifies with it. `vampire -uwa one_side_interpreted` proves the conversion, and the same option let the charge-stage voltage rules fire. `sumo ask --backend subprocess` doesn't pass it, so these tests ran with `SIGMA_VAMPIRE` pointing at a wrapper that adds it.
+- **Numerals and type guards.** A rule guarded on `(instance ?N PositiveInteger)`, such as the nominal-cell-voltage rule through `cellsInSeries`, can't fire, because nothing in the problem says a `$int` numeral is an `Integer`. Adding `![X:$int] : s__instance__0InPred(X,s__Integer)` fixes it.
+- **An `ElectricalGrid` is not an `Object`.** It is a `PhysicalSystem`, so `(origin ?X ?GRID)` and `(acInputSource ?I ?GRID)` were ill-typed, and the type guards blocked them. `acInputSource` now takes any `Physical`. The grid-import, charging, load-power and solar-purpose rules name a `systemPart` of the system as the origin.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
 
 **Contradiction audit (`sumo audit`).** Two audits were run:
