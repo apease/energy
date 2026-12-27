@@ -96,9 +96,26 @@ class App:
         return c
 
     def energy(self) -> Dict:
+        """Today's energy.  From the saved history when there is one, so it
+        survives a restart of the monitor (the live store starts empty), else
+        from the samples held in memory."""
         t, e = self._energy
         if time.time() - t > 30:
-            e = energy_today(self.store)
+            e = None
+            now = self.store.now()
+            if self.history is not None and now is not None:
+                try:
+                    tot = self.history.query("day", now)
+                    tt = tot["totals"]
+                    if tot["span"]["buckets"]:
+                        e = {"solar_kwh": tt["solar_kwh"], "load_kwh": tt["load_kwh"],
+                             "battery_in_kwh": tt["bat_in_kwh"], "battery_out_kwh": tt["bat_out_kwh"],
+                             "generator_kwh": tt["generator_kwh"], "grid_kwh": tt["grid_kwh"],
+                             "since": tot["t0"], "from": "history"}
+                except Exception:          # fall back to the live samples
+                    e = None
+            if e is None:
+                e = energy_today(self.store)
             self._energy = (time.time(), e)
         return e
 
