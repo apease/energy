@@ -38,6 +38,7 @@ What data an OutBack MATE3 / MATE3s system controller exposes, how each field is
 There is also OPTICS RE (OutBack's cloud service; its link statistics are in Modbus DID 64255), and the RS-232 serial protocol of the original MATE.
 
 **Notes on the extra sources**
+
 - `app.js` is not in `sources/`, because it lives on your MATE3. Fetch it with `curl http://<mate3-ip>/app.js -o sources/app.js`, and I can then document it field by field. It is the code behind the web page, so it reads the same `Dev_status.cgi` JSON as in section 3.6.
 - `CONFIG.XML` is plain XML, but it ends with a proprietary checksum. A file you edit by hand will be rejected unless OutBack regenerates the checksum, so use Modbus for writing settings.
 - The headers of the device data log CSVs are in the MATE3 manual (page 130 in OutBack's reference). That manual is not in `sources/`.
@@ -172,6 +173,7 @@ This is the same data with names attached. OutBack's example (MATE3_Data_Use.pdf
 ```
 
 Each JSON key maps to a stream field:
+
 - **FX:** `Inv_I`, `Chg_I`, `Buy_I`, `Sell_I`, `VAC_in`, `VAC_out`, `Batt_V`, `AC_mode`, `INV_mode`, `Warn`, `Error`, `AUX` are fields 2–13. The values are already scaled, and the flags are decoded to text.
 - **CC:** `Out_I` = fields 3 + 7, `In_I` = 4, `In_V` = 5, `Out_kWh` = 6, `Out_AH` = 12.
 - **FNDC:** the `*_AH`, `*_kWh`, `Min_SOC`, `Days_since_full`, `*_today` and `Net_CFC_*` keys are the 14 extra-data values, already collected.
@@ -179,6 +181,7 @@ Each JSON key maps to a stream field:
 `Sys_Time` is Unix seconds from the MATE3 clock. For a simple poller this endpoint is the easiest source, because it needs no checksums or demultiplexing. Its coverage is the same as the Data Stream's.
 
 **What a MATE3s actually sends** (firmware 001.004.006, with an FXR, a FLEXmax 60/80 and a FLEXnet DC, December 2026):
+
 - **Gateway:** `"Gateway_Type": "Mate3s"` comes before `Sys_Time`.
 - **FXR keys:** the inverter's keys carry a leg suffix: `Inv_I_L2`, `Chg_I_L2`, `Buy_I_L2`, `Sell_I_L2`, `VAC_out_L2`.
 - **AC input:** it has `VAC1_in_L2` and `VAC2_in_L2` (the grid and generator inputs) in place of `VAC_in`, and `"AC_Input": "Gen"` names the input selected.
@@ -188,6 +191,7 @@ Each JSON key maps to a stream field:
 - **No temperature sensor:** `Batt_temp` is `"###"`.
 
 The same web server answers two other requests:
+
 - **`Dev_batt.cgi`** gives the day's and the system's lowest and highest battery voltage, with their times (`today_min_batt`, `today_max_batt`, `sys_min_batt`, `sys_max_batt` and `*_time`).
 - **`CONFIG.XML`** is the MATE3's configuration, which its own web page reads:
   - the system information (`System Type`, `Nominal_Voltage`, `PV_Size_Watts`, `Max_Inverter_Output_KW` and `Max_Charger_Output_KW` in tenths of a kW, `Battery_AH_Capacity`), which only scales the MATE3's meters;
@@ -197,7 +201,11 @@ The same web server answers two other requests:
 
 None of these requests changes anything on the MATE3.
 
-**Network.** A MATE3 leaves the factory with a fixed address, 192.168.0.64, and DHCP off; its **PORT** key shows the address in use. On a network in another range it can't be reached until DHCP is enabled (**LOCK**, 141, **Settings → System → Ethernet Addresses**) or a matching fixed address is set. The Data Stream is set in **Settings → System → Data Stream**: Network Data Stream enabled, destination IP and port. On one installation the stream never arrived at a computer on Wi-Fi, though it was set, while `Dev_status.cgi` answered at once. That is why `monitor` can poll it (`--http`).
+**Network.** A MATE3 leaves the factory with a fixed address, 192.168.0.64, and DHCP off; its **PORT** key shows the address in use. On a network in another range it can't be reached until DHCP is enabled (**LOCK**, 141, **Settings → System → Ethernet Addresses**) or a matching fixed address is set.
+
+The Data Stream is set in **Settings → System → Data Stream**: Network Data Stream enabled, and the destination IP and port.
+
+On one installation the stream never arrived at a computer on Wi-Fi, though it was set, while `Dev_status.cgi` answered at once. That is why `monitor` can poll it (`--http`).
 
 ### 3.7 Code tables
 
@@ -223,6 +231,7 @@ These are also in [data/datastream_codes.csv](data/datastream_codes.csv), with a
 **`FNDC_STATUS`**: 1 Charge parameters met · 2 Relay State · 4 Relay Mode · 8/16/32 Shunt A/B/C negative. OutBack's text contradicts itself on 2 and 4: it describes "Relay State" as manual/automatic and "Relay Mode" as open/closed. Both parsers read 2 as relay closed and 4 as manual mode. Confirm on your unit by toggling the relay from the MATE3.
 
 **Where the open-source parsers are wrong** (the first draft of this dictionary inherited these errors):
+
 - monitormate reads Radian misc 64 the wrong way round (it shows "AC1 selected" when the bit is set).
 - monitormate also invents a "60 Hz" bit (misc 8, which is reserved), and uses misc 1 as the Radian 230 V flag, where OutBack uses 128.
 - Both parsers give Radian the FX error and warning tables, which swaps Phase Loss and Comm Fault.
@@ -331,6 +340,7 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 | Site descriptions (section 11) | `hubPort`, `ratedContinuousPower`, `nominalVoltage`, `cellsInSeries`, `panelCount`, `panelRatedPower`, `suppliesPowerTo`, `monitoredBattery`, `shuntChannelMeasures`, `statePowerRange`; the observation `reportsOnHubPort`; disjointness of the FX, FXR and Radian classes and of inverter/chargers, charge controllers and battery monitors |
 
 Rules include:
+
 - a fault on an inverter means it is not inverting;
 - **fault and warning criteria** (section 5a of the file, from the FXR manual's Tables 7–9 and pp. 22–23). They are stated over three groups of new relations:
   - readings: `acOutputVoltage`, `acOutputCurrent`, `acInputVoltage`, `acInputFrequency`, `acInputCurrent`, `sensorReading`;
@@ -357,7 +367,10 @@ Rules include:
 | `FanFailureWarning` | the device above its `fanOnTemperature` with its fan not on |
 | `CommunicationErrorWarning` | nothing received from the controller or the bus for longer than `communicationTimeout` |
 
-  A condition that stops the device concludes `faultCriterionMet`. A bridging rule then puts the device in the fault state in the `ImmediateFutureFn` of the interval, because cause and stopped state do not hold at the same moment. Conditions that persist while the device is stopped (high battery or array voltage, heat) conclude the `deviceState` directly;
+  A condition that stops the device concludes `faultCriterionMet`. A bridging rule then puts the device in the fault state in the `ImmediateFutureFn` of the interval, because the cause and the stopped state do not hold at the same moment.
+
+  Conditions that persist while the device is stopped (high battery or array voltage, heat) conclude the `deviceState` directly;
+
 - pass-through implies AC in use;
 - input modes (FXR manual pp. 14–21): selling only in Grid Tied; support only in Support; GridZero never charges (no bulk, absorb, float or equalize); UPS never searches; one input mode at a time;
 - sell mode implies a `GridExport` with the inverter as instrument;
@@ -400,7 +413,12 @@ Rules include:
 | Gel | — | about 2.175 (13.05 V per 12 V) | not equalized | an AGM profile gasses it |
 | LiFePO4 | 3.55–3.60 (15–30 min) | none, or 3.30–3.35 storage float | never | no temperature compensation; store at 40–60 % SOC; 1–3 %/month |
 
-  Sources: Banshee Battery, [Battery Float Voltage: Practical Settings for Every Chemistry](https://bansheebatteries.com/blogs/news/what-is-battery-float-voltage) (2026); U. Ekpenyong, [Solar Battery Charging Stages Explained](https://eneronix.com/solar-battery-charging-stages-explained/) (Eneronix, 2026); OutBack FXR operator's manual, "Equalization" and "Battery Temperature Compensation". A battery's datasheet overrides these values.
+  Sources (a battery's datasheet overrides these values):
+
+  - Banshee Battery, [Battery Float Voltage: Practical Settings for Every Chemistry](https://bansheebatteries.com/blogs/news/what-is-battery-float-voltage) (2026);
+  - U. Ekpenyong, [Solar Battery Charging Stages Explained](https://eneronix.com/solar-battery-charging-stages-explained/) (Eneronix, 2026);
+  - OutBack FXR operator's manual, "Equalization" and "Battery Temperature Compensation".
+
 - SOC is bounded to 0–100;
 - every `PhotovoltaicArray` has a `SolarPanel` part, and every `EngineGenerator` has an `InternalCombustionEngine` part;
 - purpose rules: a charge controller charges a battery from an array, a battery monitor lets a person know the SOC, an AGS starts the generator to charge the battery.
@@ -496,12 +514,20 @@ Rules include:
 | 2 `AmpereHour` = 7200 `Coulomb` | Timeout. Arithmetic over `MeasureFn` is out of reach for the TFF translation, as it is for SUMO's own `HourDuration` axioms. Convert units in the data layer. |
 
 Two sigma-rs behaviours shaped how the rules are written:
+
 - **No distinct names.** SUO-KIF doesn't assume that different constant names denote different things, so a rule like "the mode must equal `GridTiedInputMode`" can't refute GridZero. The input-mode rules therefore list the excluded modes explicitly, and the file states the 21 pairwise disequalities of the modes.
 - **Two-step chains time out.** Each BMS rule proves alone (reading → protection state; protection state → no charging), but the chain did not finish in 30 s, so section 9 also states the composed snapshot rules directly.
 - **Type guards (sumo 2.4.5).** Every translated rule now applies only to arguments of the types its relations declare. A rule about `(faultCausedBy ?D ?F ?P)` fires only when ?D is provably a `Device`, ?F a `DeviceStateAttribute` and ?P a `Process`. Universally quantified test conjectures must therefore state those types. Facts whose type follows only through a long subclass chain need more time: the rat test proves in 120 s, because `Chewing` is a `Process` only by way of `BodyMotion` and `Motion`. Under 2.4.1, both proved in 30 s without these changes.
 - **`SingleValuedRelation` isn't used by the prover.** Its general axiom uses row variables and was not selected, so the file also states single-valuedness of `inverterInputMode` directly.
 
-**Contradiction audit (`sumo audit`).** The first audit (2026-12-20) sampled all 158 sentences the file had then. The second (2026-12-20 to 21) covered all 362 sentences of the current file, including the battery-chemistry, battery-management, load-profile and fault-criteria sections. It ran against full SUMO plus `ApplianceLoadProfiles.kif`, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s). No run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency. The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
+**Contradiction audit (`sumo audit`).** Two audits were run:
+
+- **First (2026-12-20):** all 158 sentences the file had then.
+- **Second (2026-12-20 to 21):** all 362 sentences of the current file, including the battery-chemistry, battery-management, load-profile and fault-criteria sections. It ran against full SUMO plus `ApplianceLoadProfiles.kif`, once with Vampire (30 s per neighbourhood) and once with the native prover (10 s).
+
+No run found a contradiction. However, every neighbourhood hit its time limit (0 saturated clean), so the result is *no contradiction found*, not a proof of consistency.
+
+The prover tests above give the stronger evidence: they show that the intended inconsistencies are detected and that the negative controls stay open.
 
 ### 5.5 Worked example: one charge-controller record
 
@@ -563,6 +589,7 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
   - its standby power and peak surge.
 
   The figures come from [PowerCurves.txt](PowerCurves.txt) and the references it cites: Enphase, Blackstone, Sioux Valley Energy, Daft Logic, CWLP, Thief River Falls and Penn State. The Silicon Valley Power chart refused automated access. Power figures are sourced; most state durations are engineering estimates, as the JSON's `duration_basis` field says.
+
 - **Statements produced:**
   - `(estimatedDeviceOperation ?DEVICE ?INTERVAL ?CONFIDENCE)` with a confidence from 0 to 1, deliberately not `deviceState`, because it is a guess;
   - `(averageLoadPower ?SYSTEM ?INTERVAL ?WATTS)`;
@@ -592,9 +619,22 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 - overloads;
 - unexplained load and stale or corrupted data.
 
-The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list. Every statement the data stream can confirm is checked against it: the device class on each HUB port, the battery's nominal voltage and cells, array and inverter and generator ratings, the controllers' maximum array voltage, the AC source, and what each FLEXnet DC shunt measures. A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed. The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
+The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list.
+
+Every statement the data stream can confirm is checked against it:
+
+- the device class on each HUB port;
+- the battery's nominal voltage and cells;
+- array, inverter and generator ratings, and the controllers' maximum array voltage;
+- the AC source;
+- what each FLEXnet DC shunt measures.
+
+A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed.
+
+The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
 
 Further features:
+
 - **Matching HUB ports.** A device described without a HUB port is matched to the only device of its kind that reports.
 - **Battery shunt check.** A shunt described as on the battery cable is checked by comparing its readings with the charge controllers' output less the inverter's estimated draw. They're also compared with the controllers alone, the inverter alone, and the battery wired backwards.
 - **Charger settings.** Stage voltages and cut-outs from the description are checked against the battery's chemistry and cell limits.
