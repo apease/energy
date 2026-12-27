@@ -675,7 +675,15 @@ Every statement the data stream can confirm is checked against it:
 
 A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed.
 
-The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
+The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The battery bank's box is tinted by its state of charge (full, usable, warning, critical, by the alert thresholds) and outlined by the direction of the current: solid blue while charging, dashed purple while discharging. It also says both in words, and its text keeps at least 4.5:1 contrast on every tint, in light and dark themes.
+
+![System tab: the hardware diagram with live power on each link; the battery box is pale green (usable) with a blue outline (charging)](docs/screenshots/system.png)
+
+The **Details** view's battery tile says how long until the battery is full while it charges, and until the low-battery warning (then the critical level) while it discharges. The estimate divides the charge still to move by the net battery current averaged over the last 5 minutes. That current already counts every input against every load. It assumes the rate holds, so near full, where a charger tapers, time to full is a lower bound.
+
+![Details tab: battery, solar, generator and load tiles, with the time to full in the battery tile, the power flow, alerts and the power and state-of-charge charts](docs/screenshots/dash.png)
+
+The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
 
 Further features:
 
@@ -686,7 +694,7 @@ Further features:
 - **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE.
 - **Sharing.** `?redact` hides the system's name and addresses, for screenshots.
 
-Screenshots of each tab on a real system are in the [monitor README](monitor/README.md#screenshots).
+These screenshots were taken on a real system with `?redact`. The History, Site statements and Equipment tabs are shown in the [monitor README](monitor/README.md#screenshots).
 
 ### 5.9 Next steps
 
