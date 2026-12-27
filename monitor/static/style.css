@@ -244,3 +244,4 @@ button.small { font-size: 12px; padding: 2px 10px; }
 /* Chart axis labels and row labels: the main text color, so they read clearly
    on both themes (near-white on dark, near-black on light). */
 text.tick, text.endlabel, .timeline text.rowlabel, svg text.rowlabel { fill: var(--ink); font-size: 12px; }
+button:disabled { opacity: .45; cursor: not-allowed; }

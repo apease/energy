@@ -2,6 +2,13 @@
 // OutBack system monitor front end.  Polls /api/state and /api/history.
 
 const $ = (id) => document.getElementById(id);
+// ?redact in the address hides the system's name and network addresses (for
+// screenshots to share); #history, #dash, #statements or #equip opens that tab.
+const REDACT = new URLSearchParams(location.search).has("redact");
+const REDACT_NAME = "My system";
+function redactText(t) {
+  return REDACT ? String(t).replace(/\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/g, "(address hidden)") : t;
+}
 const SVGNS = "http://www.w3.org/2000/svg";
 const SERIES = [
   { key: "load_w", name: "Loads", color: "--s1" },
@@ -89,6 +96,12 @@ setInterval(pollState, 2000);
 setInterval(pollHistory, 10000);
 pollState();
 pollHistory();
+// Open the tab named in the address (#history etc.), once every script has loaded.
+window.addEventListener("load", () => {
+  const want = location.hash.slice(1);
+  const b = want && document.querySelector(`.tabs button[data-tab="${want}"]`);
+  if (b) b.click();
+});
 window.addEventListener("resize", () => { renderCharts(); if (lastState) renderTimeline(lastState); });
 
 // -- tiles ---------------------------------------------------------------------
@@ -96,11 +109,11 @@ function renderState(st) {
   const s = st.snapshot || {};
   const eq = st.equipment || {};
   const bat = eq.battery || {};
-  $("site").textContent = st.site;
+  $("site").textContent = REDACT ? REDACT_NAME : st.site;
   $("clock").textContent = st.now ? `MATE3 time ${new Date(st.now * 1000).toISOString().slice(0, 19).replace("T", " ")}` : "waiting for data…";
   const ok = st.source.seconds_since_data < 15;
   $("source-dot").className = "dot " + (ok ? "ok" : "bad");
-  $("source").textContent = `${st.source.name} · ${st.source.status}`;
+  $("source").textContent = redactText(`${st.source.name} · ${st.source.status}`);
 
   $("soc").textContent = s.soc == null ? "–" : s.soc;
   $("soc-bar").style.width = (s.soc || 0) + "%";
@@ -453,7 +466,7 @@ async function loadEditor() {
   editCfg.loads = editCfg.loads || [];
   editCfg.alerts = editCfg.alerts || {};
   const f = $("equip-form");
-  f.site.value = editCfg.site || "";
+  f.site.value = REDACT ? "MySystem" : (editCfg.site || "");
   f.site.oninput = () => { editCfg.site = f.site.value; };
   drawEditor();
 }

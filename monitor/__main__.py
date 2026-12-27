@@ -34,7 +34,7 @@ def main(argv=None) -> int:
     src.add_argument("--udp", type=int, nargs="?", const=57027, metavar="PORT")
     src.add_argument("--replay", type=Path, nargs="+", metavar="FILE")
     src.add_argument("--http", metavar="HOST", help="poll the MATE3's web status page (Dev_status.cgi) at "
-                     "HOST, e.g. 192.168.1.64; needs no Data Stream setting on the MATE3")
+                     "HOST, e.g. 192.168.0.64 (the MATE3 factory default); needs no Data Stream setting on the MATE3")
     src.add_argument("--demo", action="store_true")
     ap.add_argument("--demo-truth", type=Path, metavar="JSON",
                     help="with --demo, simulate the system of this JSON configuration instead of the "

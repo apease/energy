@@ -152,14 +152,23 @@ This is the same data with names attached. OutBack's example (MATE3_Data_Use.pdf
 
 ```json
 {"devstatus": {"Sys_Time": 1312982830, "Sys_Batt_V": 24.5, "ports": [
- {"Port":1,"Dev":"FX","Type":"120V","Inv_I":0,"Chg_I":0,"Buy_I":0,"Sell_I":0,"VAC_in":0,"VAC_out":119,
-  "Batt_V":24.8,"AC_mode":"NO AC","INV_mode":"Inverting","Warn":["none"],"Error":["none"],"AUX":"disabled"},
- {"Port":2,"Dev":"CC","Type":"FM","Out_I":0.0,"In_I":0,"Batt_V":24.8,"In_V":1.2,"Out_kWh":0.0,"Out_AH":0,
-  "CC_mode":"Silent","Error":["none"],"Aux_mode":"Manual","AUX":"disabled"},
- {"Port":3,"Dev":"FNDC","Enabled":["A","B"],"Shunt_A_I":-4.2,"Shunt_A_AH":-3,"Shunt_A_kWh":-0.060,
-  "Shunt_B_I":0.0,"Shunt_B_AH":0,"Shunt_B_kWh":0.000,"SOC":98,"Min_SOC":97,"Days_since_full":92.1,
-  "CHG_parms_met":false,"In_AH_today":6,"Out_AH_today":7,"In_kWh_today":0.160,"Out_kWh_today":0.170,
-  "Net_CFC_AH":-2,"Net_CFC_kWh":-0.060,"Batt_V":24.5,"Batt_temp":"23 C","Aux_mode":"auto","AUX":"disabled"}]}}
+ {"Port": 1, "Dev": "FX", "Type": "120V",
+  "Inv_I": 0, "Chg_I": 0, "Buy_I": 0, "Sell_I": 0,
+  "VAC_in": 0, "VAC_out": 119, "Batt_V": 24.8,
+  "AC_mode": "NO AC", "INV_mode": "Inverting",
+  "Warn": ["none"], "Error": ["none"], "AUX": "disabled"},
+ {"Port": 2, "Dev": "CC", "Type": "FM",
+  "Out_I": 0.0, "In_I": 0, "Batt_V": 24.8, "In_V": 1.2,
+  "Out_kWh": 0.0, "Out_AH": 0, "CC_mode": "Silent",
+  "Error": ["none"], "Aux_mode": "Manual", "AUX": "disabled"},
+ {"Port": 3, "Dev": "FNDC", "Enabled": ["A", "B"],
+  "Shunt_A_I": -4.2, "Shunt_A_AH": -3, "Shunt_A_kWh": -0.060,
+  "Shunt_B_I": 0.0, "Shunt_B_AH": 0, "Shunt_B_kWh": 0.000,
+  "SOC": 98, "Min_SOC": 97, "Days_since_full": 92.1,
+  "CHG_parms_met": false, "In_AH_today": 6, "Out_AH_today": 7,
+  "In_kWh_today": 0.160, "Out_kWh_today": 0.170,
+  "Net_CFC_AH": -2, "Net_CFC_kWh": -0.060, "Batt_V": 24.5,
+  "Batt_temp": "23 C", "Aux_mode": "auto", "AUX": "disabled"}]}}
 ```
 
 Each JSON key maps to a stream field:
@@ -168,6 +177,27 @@ Each JSON key maps to a stream field:
 - **FNDC:** the `*_AH`, `*_kWh`, `Min_SOC`, `Days_since_full`, `*_today` and `Net_CFC_*` keys are the 14 extra-data values, already collected.
 
 `Sys_Time` is Unix seconds from the MATE3 clock. For a simple poller this endpoint is the easiest source, because it needs no checksums or demultiplexing. Its coverage is the same as the Data Stream's.
+
+**What a MATE3s actually sends** (firmware 001.004.006, with an FXR, a FLEXmax 60/80 and a FLEXnet DC, December 2026):
+- **Gateway:** `"Gateway_Type": "Mate3s"` comes before `Sys_Time`.
+- **FXR keys:** the inverter's keys carry a leg suffix: `Inv_I_L2`, `Chg_I_L2`, `Buy_I_L2`, `Sell_I_L2`, `VAC_out_L2`.
+- **AC input:** it has `VAC1_in_L2` and `VAC2_in_L2` (the grid and generator inputs) in place of `VAC_in`, and `"AC_Input": "Gen"` names the input selected.
+- **Type field:** it says more than OutBack's example does: `"60Hz"` for the FXR, and `"FM60/80"` for the charge controller. The Data Stream can't tell a FLEXmax from an MX60; this field can.
+- **Mode text** differs from the code tables of §3.7: `"Inverting"` for code 2, which the tables call "Inverter On".
+- **Blank mode:** `CC_mode` can be blank (`" "`) while the controller is charging. `monitor` shows it as "Not reported", not as Silent.
+- **No temperature sensor:** `Batt_temp` is `"###"`.
+
+The same web server answers two other requests:
+- **`Dev_batt.cgi`** gives the day's and the system's lowest and highest battery voltage, with their times (`today_min_batt`, `today_max_batt`, `sys_min_batt`, `sys_max_batt` and `*_time`).
+- **`CONFIG.XML`** is the MATE3's configuration, which its own web page reads:
+  - the system information (`System Type`, `Nominal_Voltage`, `PV_Size_Watts`, `Max_Inverter_Output_KW` and `Max_Charger_Output_KW` in tenths of a kW, `Battery_AH_Capacity`), which only scales the MATE3's meters;
+  - per port, the device's type, **exact model** (`<Type>VFXR3648A</Type>` for an FXR) and firmware;
+  - its settings, with voltages in tenths of a volt (`576` is 57.6 V): the inverter's charger absorb, float and equalize, and its low- and high-battery cut-out and cut-in; the charge controller's absorb, float, rebulk and equalize; the FLEXnet DC's battery capacity and which shunts are enabled.
+  - Some values have no unit stated (`Input_size`, `Max_Amps`, the controller's `Output_Limit`), so leave them out until the manual confirms them.
+
+None of these requests changes anything on the MATE3.
+
+**Network.** A MATE3 leaves the factory with a fixed address, 192.168.0.64, and DHCP off; its **PORT** key shows the address in use. On a network in another range it can't be reached until DHCP is enabled (**LOCK**, 141, **Settings → System → Ethernet Addresses**) or a matching fixed address is set. The Data Stream is set in **Settings → System → Data Stream**: Network Data Stream enabled, destination IP and port. On one installation the stream never arrived at a computer on Wi-Fi, though it was set, while `Dev_status.cgi` answered at once. That is why `monitor` can poll it (`--http`).
 
 ### 3.7 Code tables
 
@@ -302,7 +332,12 @@ Snapshot reasoning is what the monitoring pipeline should use. It is fast, and e
 
 Rules include:
 - a fault on an inverter means it is not inverting;
-- **fault and warning criteria** (section 5a of the file, from the FXR manual's Tables 7–9 and pp. 22–23), stated over new reading relations (`acOutputVoltage`, `acOutputCurrent`, `acInputVoltage`, `acInputFrequency`, `acInputCurrent`, `sensorReading`) and limit relations (`lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `minimumACOutputVoltage`, `maximumOutputSurgeCurrent`, `acInputVoltageAcceptanceRange`, `acInputFrequencyAcceptanceRange`, `acInputCurrentLimit`, `maximumOperatingTemperature`, `maximumArrayVoltage`, `fanOnTemperature`, `validReadingRange`, `minimumSensorResistance`, `communicationTimeout`), plus `stackedWith`, `StackMasterRole`, `acInputSource` and `acOutputSuppliedBy`:
+- **fault and warning criteria** (section 5a of the file, from the FXR manual's Tables 7–9 and pp. 22–23). They are stated over three groups of new relations:
+  - readings: `acOutputVoltage`, `acOutputCurrent`, `acInputVoltage`, `acInputFrequency`, `acInputCurrent`, `sensorReading`;
+  - limits: `lowBatteryCutInVoltage`, `highBatteryCutOutVoltage`, `minimumACOutputVoltage`, `maximumOutputSurgeCurrent`, `acInputVoltageAcceptanceRange`, `acInputFrequencyAcceptanceRange`, `acInputCurrentLimit`, `maximumOperatingTemperature`, `maximumArrayVoltage`, `fanOnTemperature`, `validReadingRange`, `minimumSensorResistance`, `communicationTimeout`;
+  - structure: `stackedWith`, `StackMasterRole`, `acInputSource` and `acOutputSuppliedBy`.
+
+  The criterion for each state:
 
 | State | Criterion |
 |---|---|
@@ -329,7 +364,11 @@ Rules include:
 - silent means not charging;
 - within one charge cycle, the average charging power is highest in bulk, lower in absorb and lowest in float (`averageStageChargingPower`), and a charger's absorb target voltage is above its float target;
 - equalization is only for an `EqualizableBattery`: flooded lead-acid is one, lithium-ion (including LiFePO4) never is, and sealed VRLA is not unless its maker approves. Equalizing a LiFePO4 bank is therefore flagged as inconsistent;
-- battery management (section 9 of the file, after Wikipedia's [Battery management system](https://en.wikipedia.org/wiki/Battery_management_system)): a cell reading above `maximumCellVoltage`, below `minimumCellVoltage`, a battery temperature outside `chargingTemperatureRange`, or a current above the `chargeCurrentLimit` or `dischargeCurrentLimit` puts the BMS in the matching protection state; a charge-inhibiting state means no `Charging` of the managed battery, a discharge-inhibiting one no `Discharging` (over-temperature and ground fault stop both; under-voltage still allows charging, which is how the battery recovers). Cell balancing is the lithium counterpart of equalization. When a LiFePO4 bank's BMS reports through the MATE3 or a CAN link, its cell voltages, temperatures, CCL/DCL and SOH can be stated with these terms;
+- battery management (section 9 of the file, after Wikipedia's [Battery management system](https://en.wikipedia.org/wiki/Battery_management_system)):
+  - **Protection states.** The BMS enters the matching protection state when a cell reads above `maximumCellVoltage` or below `minimumCellVoltage`, when the battery's temperature is outside `chargingTemperatureRange`, or when the current is above the `chargeCurrentLimit` or `dischargeCurrentLimit`.
+  - **What each state stops.** A charge-inhibiting state means no `Charging` of the managed battery, and a discharge-inhibiting one no `Discharging`. Over-temperature and ground faults stop both. Under-voltage still allows charging, which is how the battery recovers.
+  - **Balancing.** Cell balancing is the lithium counterpart of equalization.
+  - **Reporting.** When a LiFePO4 bank's BMS reports through the MATE3 or a CAN link, its cell voltages, temperatures, CCL/DCL and SOH can be stated with these terms;
 - causes of faults and warnings (section 12 of the file), in three layers. The monitor's simulator uses the same causes (`data/fault_catalog.json`).
   - `faultCausedBy` means the device is in the state and the cause began no later than the state. A process that `causes` a cause is a cause too.
   - Mechanism rules, which hold without exception:
@@ -365,7 +404,14 @@ Rules include:
 - SOC is bounded to 0–100;
 - every `PhotovoltaicArray` has a `SolarPanel` part, and every `EngineGenerator` has an `InternalCombustionEngine` part;
 - purpose rules: a charge controller charges a battery from an array, a battery monitor lets a person know the SOC, an AGS starts the generator to charge the battery.
-- site descriptions (section 11): HUB ports run 1–10 and hold one device each per system; what the MATE3 reports on a port is what is plugged into it (`reportsOnHubPort` plus `hubPort` gives the device's class); a battery reads between 0.7 and 1.4 times its `nominalVoltage`; an array's `ratedContinuousPower` is its `panelCount` times its `panelRatedPower`; a charge controller's shunt never carries current drawn from the battery.  So a description that says an inverter on port 1 is a Radian, when the MATE3 reports an FXR record there, is inconsistent, and Vampire proves it (likewise a "24 V" bank measured at 53.3 V); the same statements with the right class or voltage give no contradiction.
+- site descriptions (section 11):
+  - HUB ports run 1–10 and hold one device each per system;
+  - what the MATE3 reports on a port is what is plugged into it (`reportsOnHubPort` plus `hubPort` gives the device's class);
+  - a battery reads between 0.7 and 1.4 times its `nominalVoltage`;
+  - an array's `ratedContinuousPower` is its `panelCount` times its `panelRatedPower`;
+  - a charge controller's shunt never carries current drawn from the battery.
+
+  So a description that says an inverter on port 1 is a Radian, when the MATE3 reports an FXR record there, is inconsistent, and Vampire proves it. Likewise for a "24 V" bank measured at 53.3 V. The same statements with the right class or voltage give no contradiction.
 
 ### 5.4 Validation (2026-12-20)
 
@@ -462,30 +508,48 @@ Two sigma-rs behaviours shaped how the rules are written:
 Data Stream `04,3,00,22,14,086,034,4,00,000,02,528,0071,000,066` (the checksum is the digit sum, 66), as a snapshot:
 
 ```lisp
-(instance CC4 OutBackFLEXmax)          (instance Batt1 RechargeableBattery)
-(instance PV1 PhotovoltaicArray)       (connected CC4 Batt1)  (connected PV1 CC4)
-(measure PV1 (MeasureFn 86 Volt))                 ; field 5
-(measure Batt1 (MeasureFn 52.8 Volt))             ; field 11 x 0.1
-(deviceState CC4 BulkChargeStage)                 ; field 10 = 02
-(exists (?C) (and (instance ?C Charging) (instrument ?C CC4) (destination ?C Batt1)
-                  (measure ?C (MeasureFn 22.4 Ampere))))   ; fields 3 + 7/10
+(instance CC4 OutBackFLEXmax)
+(instance Batt1 RechargeableBattery)
+(instance PV1 PhotovoltaicArray)
+(connected CC4 Batt1)
+(connected PV1 CC4)
+(measure PV1 (MeasureFn 86 Volt))         ; field 5
+(measure Batt1 (MeasureFn 52.8 Volt))     ; field 11 x 0.1
+(deviceState CC4 BulkChargeStage)         ; field 10 = 02
+(exists (?C)
+  (and
+    (instance ?C Charging)
+    (instrument ?C CC4)
+    (destination ?C Batt1)
+    (measure ?C
+      (MeasureFn 22.4 Ampere))))          ; fields 3 + 7/10
 ```
 
 These are rules you can state once and have checked against every snapshot. Examples: *a controller in bulk whose battery is already above its absorb `chargeStageTargetVoltage` is misbehaving*; *no AC input and SOC below the AGS threshold means the generator should be starting*.
 
 ### 5.6 Pipeline (the "more capable app.js")
 
+As built in [`monitor/`](monitor/README.md) (§5.8):
+
 ```
-MATE3 ──Modbus/TCP poll (source of record)──┐
-      ──Data Stream 1 Hz (heartbeat)────────┼─► decoder (this dictionary: offsets, SF, checksums, codes)
-      ──Dev_status.cgi (simple fallback)────┤        │
-SD card / device data logs (backfill)───────┘        ▼
-                                  time-series store keyed by (device, port, field, t)
-                                         │                       │
-                                 dashboards / alerts      KIF emitter (sumo_pattern / sumo_attribute)
-                                                                 │  one snapshot per sample or 5-min summary
-                                                                 ▼
-                                             sigma-rs: sumo ask --session … -t <facts> <question>
+MATE3 ── Data Stream, UDP, 1 Hz (--udp) ───┐
+      ── Dev_status.cgi, HTTP poll (--http)┤
+      ── Modbus/TCP (not used yet) ────────┤
+SD-card logs, captures (--replay) ─────────┘
+                    │
+                    ▼
+  decoder (this dictionary: fields, checksums, code tables)
+                    │
+                    ▼
+  store: the last 26 h of samples, and a 5-minute history (SQLite)
+        │                     │                     │
+        ▼                     ▼                     ▼
+  dashboard, alerts   checks against the     KIF emitter
+  (loadid guesses)    site description       (one snapshot or
+                      (section 11)            summary at a time)
+                                                    │
+                                                    ▼
+                                  sigma-rs: sumo ask -t <facts> <question>
 ```
 
 ### 5.7 Recognizing devices from load power
@@ -518,7 +582,7 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 
 ### 5.8 Monitoring dashboard
 
-[`monitor/`](monitor/README.md) is the "more capable app.js" of §5.6 in working form. It is a local web server that takes the Data Stream (§2, §3) live, replays SD-card logs, or simulates a system. It decodes every inverter, charge controller and FLEXnet DC field with the code tables of §3. It shows state of charge and the power of solar, generator or grid, battery and loads, the devices `loadid` estimates are running (§5.7), and alerts. The alerts cover:
+[`monitor/`](monitor/README.md) is the "more capable app.js" of §5.6 in working form. It is a local web server that reads a MATE3 live, through the Data Stream (§2, §3) or its web status page (`--http`, §3.6), replays SD-card logs, or simulates a system. It decodes every inverter, charge controller and FLEXnet DC field with the code tables of §3. It shows state of charge and the power of solar, generator or grid, battery and loads, the devices `loadid` estimates are running (§5.7), and alerts. The alerts cover:
 
 - the inverter error and warning bits and the charge controller fault bits;
 - battery voltage against per-cell limits for the chemistry;
@@ -530,6 +594,16 @@ The MATE3 reports the total AC load, not the power of each device. [`loadid/`](l
 
 The site's equipment can be edited in the browser and stored as JSON (`examples/site.json`), or described in SUO-KIF with the section-11 terms (`examples/site.kif`). A description replaces the JSON list. Every statement the data stream can confirm is checked against it: the device class on each HUB port, the battery's nominal voltage and cells, array and inverter and generator ratings, the controllers' maximum array voltage, the AC source, and what each FLEXnet DC shunt measures. A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed. The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
 
+Further features:
+- **Matching HUB ports.** A device described without a HUB port is matched to the only device of its kind that reports.
+- **Battery shunt check.** A shunt described as on the battery cable is checked by comparing its readings with the charge controllers' output less the inverter's estimated draw. They're also compared with the controllers alone, the inverter alone, and the battery wired backwards.
+- **Charger settings.** Stage voltages and cut-outs from the description are checked against the battery's chemistry and cell limits.
+- **History.** The **History** tab keeps 5-minute energy and state-of-charge buckets in SQLite, and shows any day, week, month or year.
+- **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE.
+- **Sharing.** `?redact` hides the system's name and addresses, for screenshots.
+
+Screenshots of each tab on a real system are in the [monitor README](monitor/README.md#screenshots).
+
 ### 5.9 Next steps
 
 - Input-mode constraints that need relations not yet modelled: Grid Tied is unavailable on 12-volt FXR models; Mini Grid conflicts with the MATE3's HBX, Grid Use Time and Load Grid Transfer functions; stacked slaves follow the master's mode.
@@ -537,3 +611,7 @@ The site's equipment can be edited in the browser and stored as JSON (`examples/
 - Contradiction audit of `ApplianceLoadProfiles.kif` on its own sentences with `sumo audit` (it was loaded as context for the `EnergySystems.kif` audit, but its sentences were not sampled).
 - Merging into SUMO, as a new constituent with the WordNet changes in `kif/WordNetMappingProposals.md`.
 - `app.js` and a real SD-card log from your MATE3, to confirm the FXR record length and the FNDC relay bits.
+- The Radian's keys in `Dev_status.cgi` (two legs, two AC inputs), so `--http` can rebuild its records as it does the FX and FXR's.
+- When a SUO-KIF description is in use, the Equipment tab still shows the JSON list's empty defaults beneath its banner (a lead-acid battery, no arrays). It should show the description's equipment, read-only.
+- On a real system with one shunt on the battery cable, `loadid`'s fit of AC load against DC power gave an efficiency of 0.55. That is implausible, so it fell back to defaults. Whole-amp AC readings at low load may explain it; it needs a look with more data.
+- Optimizing the charging schedule (absorb and float voltages, absorb time, when the generator runs) from the history, one change at a time. Systems that are switched off between visits have data only from visits, so compare visits with each other, and not a rainy week with a sunny one.

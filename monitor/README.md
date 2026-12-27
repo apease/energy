@@ -8,18 +8,78 @@
 - the household devices that [`loadid`](../loadid/README.md) estimates are running;
 - alerts for faults, battery voltage limits and other anomalies.
 
-It reads the MATE3's Data Stream live, or replays SD-card logs, or simulates a system for a demonstration. It uses only the Python standard library plus numpy, which `loadid` already needs.
+It reads a MATE3 live, through its Data Stream or its web status page, or replays SD-card logs, or simulates a system for a demonstration. It uses only the Python standard library plus numpy, which `loadid` already needs.
 
 ```bash
 cd ~/workspace/energy
 python -m monitor --config examples/site.json --demo          # simulated system, 30x real time
 python -m monitor --config examples/site.json --site-kif examples/site.kif --demo   # equipment from SUO-KIF
 python -m monitor --config examples/site.json --udp 57027     # live MATE3 Data Stream
-python -m monitor --config examples/site.json --http 192.168.1.64   # live, polled from the MATE3's web status page
+python -m monitor --config examples/site.json --http 192.168.0.64   # live, polled from the MATE3's web status page
 python -m monitor --config examples/site.json --replay /media/sdcard/*.CSV --speed 60
 ```
 
 Open <http://127.0.0.1:8080/>. The `--port`, `--host`, `--window-h` (hours the load recognizer looks at, default 3) and `--analysis-interval` (seconds between recognitions, default 15) options change the defaults. `--http HOST` polls the MATE3's web status page (`Dev_status.cgi`, data dictionary §3.6) every `--poll` seconds (default 2) and rebuilds Data Stream records from each reply, so it needs no setting on the MATE3; FX, FXR, FLEXmax/MX60 and FLEXnet DC are mapped (not yet the Radian), and a charge mode the page leaves blank is shown as "Not reported". For the live stream, set the MATE3's Data Stream target to this computer's address and port under LOCK > Settings > MATE3 > Data Stream. `--capture stream.tsv` also records the stream for later replay.
+
+## Screenshots
+
+A real system (an FXR inverter, a FLEXmax charge controller, a FLEXnet DC and a 48 V LiFePO4 bank), polled with `--http` and shown with `?redact`, which hides the system's name and network address:
+
+**System.** Today's energy, the hardware diagram with live power on every link, and the configuration checks.
+
+![System tab](../docs/screenshots/system.png)
+
+**History.** Energy generated and consumed, and state of charge, for a day, week, month or year.
+
+![History tab](../docs/screenshots/history.png)
+
+**Details.** Tiles, power flow, alerts, power and state-of-charge charts, and the devices `loadid` guesses are running.
+
+![Details tab](../docs/screenshots/dash.png)
+
+**Site statements.** The SUO-KIF description, what the monitor understood from it, and the problems found in it.
+
+![Site statements tab](../docs/screenshots/statements.png)
+
+**Equipment.** The JSON equipment list and alert thresholds. Here the SUO-KIF description overrides the list, so only the thresholds apply.
+
+![Equipment tab](../docs/screenshots/equip.png)
+
+To take such screenshots, open the page with `?redact` and a tab name, for example `http://127.0.0.1:8080/?redact#history`. The tab names are `system`, `history`, `dash`, `statements` and `equip`.
+
+The redacted view hides three things:
+- the system's name, and any names built on it;
+- IP addresses;
+- the comment block at the top of the site statements, which may name the owner.
+
+Saving statements is turned off in that view, so the redacted text can't overwrite the real file. With headless Chrome:
+
+```bash
+google-chrome --headless=new --hide-scrollbars --window-size=1600,1500 \
+  --virtual-time-budget=15000 --screenshot=history.png \
+  "http://127.0.0.1:8080/?redact#history"
+```
+
+## Connecting to a MATE3
+
+1. **Find it.** Press the MATE3's **PORT** key on its Home screen to see its IP address.
+   - The factory setting is a fixed 192.168.0.64 with DHCP off. On a network that uses another range, such as 192.168.1.x, nothing can reach it there.
+   - To fix that: press **LOCK**, enter **141**, then go to **Settings → System → Ethernet Addresses** and set **DHCP: Enabled**, so the router gives it an address on the network.
+2. **Poll its web status page** (recommended):
+
+   ```bash
+   python -m monitor --config mySystem/site.json --http <MATE3 address> --capture mySystem/stream.tsv
+   ```
+
+   This needs no setting on the MATE3. Every `--poll` seconds (2 by default) it reads `Dev_status.cgi` and rebuilds Data Stream records from the reply, so everything downstream works as with the stream. `--capture` keeps the records for `--replay`.
+3. **Or use the Data Stream.** Under **Settings → System → Data Stream** on the MATE3, set:
+   - **Network Data Stream: Enabled**
+   - **Destination IP:** this computer's address
+   - **Destination Port: 57027**
+
+   Then run with `--udp`. On one installation, the stream never reached a computer on Wi-Fi even though the settings were in place, while `--http` worked at once. Try `--http` first.
+
+The MATE3s also serves its configuration as `CONFIG.XML`. It names each device's exact model and firmware, and holds its settings: charger and charge-controller stage voltages, low- and high-battery cut-outs, and the FLEXnet DC's capacity and shunts. See the data dictionary, §3.6. These settings can be written into the site description (`chargeStageTargetVoltage`, `lowBatteryCutOutVoltage` and so on), where they're checked against the battery.
 
 ## The System view
 

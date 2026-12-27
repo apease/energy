@@ -224,7 +224,7 @@ function renderDiagram(st) {
     svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 64, rx: 9, class: "dnode hubbox" }));
     svg.appendChild(icon("hub", hx + 12, hy + 12, 40));
     svg.appendChild(el("svg:text", { x: hx + 66, y: hy + 27, class: "dtitle" }, "MATE3 + HUB"));
-    svg.appendChild(el("svg:text", { x: hx + 66, y: hy + 51, class: "dline" }, `${(st.source || {}).name || ""}`));
+    svg.appendChild(el("svg:text", { x: hx + 66, y: hy + 51, class: "dline" }, redactText(`${(st.source || {}).name || ""}`)));
     hub.forEach((n, i) => {
       const p = pos[n.id];
       const tx = hx + 20 + (i + 0.5) * ((hw - 40) / hub.length);
@@ -332,10 +332,28 @@ window.renderSystem = function (st) {
 };
 
 // -- site statements editor -------------------------------------------------------------------
+// With ?redact, the statements are shown without their opening comment block
+// (which names the owner) and with the system's name replaced.  Saving is
+// disabled then, so the redacted text can never overwrite the real file.
+function redactKif(text) {
+  if (!REDACT || !text) return text;
+  const site = (lastState && lastState.site) || "";
+  let out = text.replace(/^(\s*;[^\n]*\n|\s*\n)+/, "");
+  if (site) {
+    const label = ((lastState.site_description || {}).labels || {})[site];
+    out = out.split(site).join("MySystem");
+    if (label) out = out.split(label).join(REDACT_NAME);
+    // Other names built on the system's name (e.g. its MATE3's) lose that part too.
+    const stem = site.replace(/(Solar)?(Power)?System$/i, "");
+    if (stem.length >= 3) out = out.split(stem).join("My");
+  }
+  return out;
+}
 window.loadStatements = async function () {
+  if (REDACT) $("kif-save").disabled = true;
   const r = await (await fetch("/api/site-kif")).json();
-  $("kif-path").textContent = r.path ? `File: ${r.path}` : "No description yet: saving writes site.kif next to the configuration file.";
-  if (!$("kif-text").dataset.loaded) { $("kif-text").value = r.text || TEMPLATE; $("kif-text").dataset.loaded = "1"; }
+  $("kif-path").textContent = REDACT ? "Redacted view: saving is turned off." : (r.path ? `File: ${r.path}` : "No description yet: saving writes site.kif next to the configuration file.");
+  if (!$("kif-text").dataset.loaded) { $("kif-text").value = redactKif(r.text) || TEMPLATE; $("kif-text").dataset.loaded = "1"; }
   showResult({ issues: r.report.issues, unused: r.report.unused }, null);
 };
 const TEMPLATE = `(instance MySystem SolarBatteryPowerSystem)
