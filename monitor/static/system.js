@@ -358,10 +358,14 @@ window.renderSystem = function (st) {
 // disabled then, so the redacted text can never overwrite the real file.
 function redactKif(text) {
   if (!REDACT || !text) return text;
-  const site = (lastState && lastState.site) || "";
-  let out = text.replace(/^(\s*;[^\n]*\n|\s*\n)+/, "");
+  // Take the system's name and label from the text itself: the statements tab
+  // can load before the first /api/state reply has set lastState.
+  const m = text.match(/\(instance\s+([A-Za-z0-9_]+)\s+[A-Za-z]*System\)/);
+  const site = (m && m[1]) || (lastState && lastState.site) || "";
+  let out = redactText(text.replace(/^(\s*;[^\n]*\n|\s*\n)+/, ""));
   if (site) {
-    const label = ((lastState.site_description || {}).labels || {})[site];
+    const lm = text.match(new RegExp(`\\(termFormat\\s+\\S+\\s+${site}\\s+"([^"]*)"\\)`));
+    const label = (lm && lm[1]) || (((lastState || {}).site_description || {}).labels || {})[site];
     out = out.split(site).join("MySystem");
     if (label) out = out.split(label).join(REDACT_NAME);
     // Other names built on the system's name (e.g. its MATE3's) lose that part too.
