@@ -677,13 +677,27 @@ A disagreement is shown as a conflict that quotes the statements involved, with 
 
 The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The battery bank's box is tinted by its state of charge (full, usable, warning, critical, by the alert thresholds) and outlined by the direction of the current: solid blue while charging, dashed purple while discharging. It also says both in words, gives the time to full or to the low-battery warning described below, and its text keeps at least 4.5:1 contrast on every tint, in light and dark themes.
 
-![System tab: the hardware diagram with live power on each link; the battery box is pale green (usable) with a blue outline (charging)](docs/screenshots/system.png)
+![System tab: the hardware diagram with live power on each link; the battery box is pale green (usable) with a dashed purple outline (discharging) and the time to the low-battery warning, and the Loads box lists the laptop, its monitor and the phone chargers](docs/screenshots/system.png)
 
 The **Details** view's battery tile (and the System view's battery box) says how long until the battery is full while it charges, and until the low-battery warning (then the critical level) while it discharges. The estimate divides the charge still to move by the net battery current averaged over the last 5 minutes. That current already counts every input against every load. It assumes the rate holds, so near full, where a charger tapers, time to full is a lower bound.
 
-![Details tab: battery, solar, generator and load tiles, with the time to full in the battery tile, the power flow, alerts and the power and state-of-charge charts](docs/screenshots/dash.png)
+![Details tab: battery, solar, generator and load tiles, with the time to the low-battery warning in the battery tile, the power flow, alerts, the power and state-of-charge charts, and the devices recognized running and over the last 3 hours](docs/screenshots/dash.png)
+
+The battery temperature reads "not reported" here. The MATE3 reports a temperature only from a sensor on the FLEXnet DC; a remote temperature sensor (RTS) plugged into the inverter or charge controller still compensates their charging, but its reading is not passed on.
+
+The **Running now** and **Device timeline** panels show which listed devices the recognizer thinks were on. In this capture it found the laptop and its external monitor (stated always on), the 60 V tool charger, the fridge's compressor cycles and a one-minute run of the RV water pump at 16:11. The pump's start surge was missed by the 2-second samples, so its run length (`stateDurationRange`) told it from the toaster, whose power is close.
 
 The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
+
+![History tab: one day's generation, consumption and battery totals, hourly solar, generator and consumption bars, and the state of charge](docs/screenshots/history.png)
+
+The **Site statements** view edits the SUO-KIF description and lists what the monitor understood from it, with any problems quoted by line. Here it warns that the charge controller's 54.8 V absorb setting is low for a lithium iron phosphate bank, and notes the equalize settings that such a battery must never use.
+
+![Site statements tab: the SUO-KIF editor, the devices the monitor understood, and a warning and two notes about the charge settings](docs/screenshots/statements.png)
+
+The **Equipment** view shows the same equipment and loads read-only, with each load's power range, and the alert thresholds, the only values edited there.
+
+![Equipment tab: solar arrays, charge controller, inverter, battery bank, generator, battery monitor, the ten loads with their power ranges, and the alert thresholds](docs/screenshots/equip.png)
 
 Further features:
 
@@ -694,7 +708,7 @@ Further features:
 - **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE.
 - **Sharing.** `?redact` hides the system's name and addresses, for screenshots.
 
-These screenshots were taken on a real system with `?redact`. The History, Site statements and Equipment tabs are shown in the [monitor README](monitor/README.md#screenshots).
+These screenshots were taken on a real system on 27 December 2026 with `?redact`, which hides the system's name and address.
 
 ### 5.9 Next steps
 
