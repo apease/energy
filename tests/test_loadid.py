@@ -183,20 +183,22 @@ def _step_series(events, base=240.0, step_s=2.0, hours=1.0):
     return mate3.PowerSeries(t, w, 5.0)
 
 
-def test_a_missing_surge_tells_a_toaster_from_a_pump():
+def test_run_length_and_surge_tell_a_toaster_from_a_pump():
     # A 900 W toaster sits inside the pump's range and below the toaster profile's middle,
-    # so on power alone it looks like the pump; the pump's measured surge settles it.
+    # so on power alone it looks like the pump.  The pump's measured surge and its
+    # one-minute run settle it, even for a run whose surge the samples missed.
     devs = [{"id": "Toaster1", "sumo_class": "Toaster"},
             {"id": "Pump", "sumo_class": "WellPump", "states": {"motor": [800, 1200]}}]
-    series = _step_series([(600, 130, 900, 0), (2000, 64, 1000, 4300)])
+    series = _step_series([(600, 130, 900, 0), (2000, 64, 1000, 4300), (2800, 66, 1000, 0)])
     plain = disaggregate.recognize(segment.segment(series), profiles.inventory_from_dict(
         {"devices": devs}, PROFILES), series.resolution_w)
-    assert [a.device.id for a in plain.activities] == ["Pump", "Pump"]
+    assert [a.device.id for a in plain.activities] == ["Pump", "Pump", "Pump"]
     devs[1]["peak_w"] = [3500, 5000]
+    devs[1]["durations_s"] = {"motor": [45, 90]}
     res = disaggregate.recognize(segment.segment(series), profiles.inventory_from_dict(
         {"devices": devs}, PROFILES), series.resolution_w)
     got = [(a.device.id, round(a.start)) for a in res.activities]
-    assert got == [("Toaster1", 600), ("Pump", 2000)]
+    assert got == [("Toaster1", 600), ("Pump", 2000), ("Pump", 2800)]
 
 
 def test_a_surge_of_the_wrong_size_does_not_count():

@@ -59,7 +59,7 @@ USED = {"instance": 2, "hubPort": 2, "ratedContinuousPower": 2, "nominalVoltage"
         "ratedChargeCapacity": 2, "cellsInSeries": 2, "panelCount": 2, "panelRatedPower": 2,
         "suppliesPowerTo": 2, "acInputSource": 2, "monitoredBattery": 2, "shuntChannelMeasures": 3,
         "electricalLoadOf": 2, "systemPart": 2, "maximumArrayVoltage": 2, "stackedWith": 2,
-        "statePowerRange": 4, "stateDurationRange": 4, "peakPowerRange": 3, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
+        "statePowerRange": 4, "stateDurationRange": 4, "peakPowerRange": 3, "loadProfile": 2, "termFormat": 3, "maximumCellVoltage": 2, "minimumCellVoltage": 2,
         "chargingTemperatureRange": 3, "managedBattery": 2, "chargeCurrentLimit": 2, "dischargeCurrentLimit": 2,
         "chargeStageTargetVoltage": 3, "lowBatteryCutOutVoltage": 2, "lowBatteryCutInVoltage": 2,
         "highBatteryCutOutVoltage": 2, "highBatteryCutInVoltage": 2, "rebulkVoltage": 2}
@@ -579,6 +579,12 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
             continue
         peaks[d] = [lo, hi]
         src(d, "peak", st)
+    # A device stated to have an always-on baseline profile is treated as on
+    # all the time, whatever its class's typical profile.
+    always_on = {st.form[1] for st in facts.get("loadProfile", [])
+                 if isinstance(st.form[1], str) and st.form[2] == "AlwaysOnBaselineLoadProfile"}
+    for d in always_on:
+        src(d, "always_on", next(st for st in facts["loadProfile"] if st.form[1] == d))
     profiles = lprofiles.load_profiles()
     for d in names:
         r = role(d)
@@ -608,6 +614,8 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
                 dev["durations_s"] = {s: v for s, v in durations[d].items() if s in known}
             if d in peaks:
                 dev["peak_w"] = peaks[d]
+            if d in always_on:
+                dev["always_on"] = True
             sd.loads.append(dev)
     for d, st in load_of.items():
         if d not in cls:

@@ -49,7 +49,7 @@ class Settings:
     surge_bonus: float = 1.0
     # For a device with its own measured start-up surge (peakPowerRange):
     surge_match_bonus: float = 2.5  # a surge of its size at the step it starts on
-    missing_surge_cost: float = 20.0  # no surge (or a far smaller one) where it would start
+    missing_surge_cost: float = 10.0  # no surge (or a far smaller one) where it would start
     wrong_surge_cost: float = 1.5   # a far larger surge: another device's start
     surge_tolerance: float = 0.4    # how far outside the measured range still matches
     short_stay_cost: float = 2.0

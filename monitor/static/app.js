@@ -159,7 +159,12 @@ function renderState(st) {
   $("bat-dir-label").textContent = bw == null ? "Power" : bw >= 0 ? "Charging" : "Discharging";
   $("bat-w").textContent = bw == null ? "–" : `${fmtW(Math.abs(bw))} (${Math.abs(s.battery_a || 0).toFixed(1)} A)`;
   renderBatteryEta(s.battery_eta);
-  $("bat-t").textContent = s.battery_temp_c == null ? "no sensor" : `${s.battery_temp_c} °C`;
+  $("bat-t").textContent = s.battery_temp_c == null ? "not reported" : `${s.battery_temp_c} °C`;
+  $("bat-t").title = s.battery_temp_c == null
+    ? "The MATE3 reports a battery temperature only from a sensor on the FLEXnet DC. " +
+      "A sensor (RTS) plugged into the inverter or charge controller still compensates " +
+      "their charging, but the MATE3 does not pass its reading on."
+    : "";
   $("bat-kind").textContent = `${(bat.chemistry || "").replace(/Battery$/, "").replace(/([a-z])([A-Z])/g, "$1 $2")}, ${bat.nominal_v || "?"} V ${bat.capacity_ah || "?"} Ah`;
 
   const devs = Object.values(st.devices || {});

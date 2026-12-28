@@ -180,9 +180,12 @@ Instead of the Equipment tab's JSON list, the site can be described with the ter
 (statePowerRange KitchenFridge "compressor" 130 170)
 (peakPowerRange KitchenFridge 600 900)
 (stateDurationRange KitchenFridge "compressor" 15 30)
+(instance Laptop1 PortablePersonalComputer)
+(electricalLoadOf Laptop1 HomeSystem)
+(loadProfile Laptop1 AlwaysOnBaselineLoadProfile)
 ```
 
-`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. The recognizer treats a measured surge as near-decisive: a start with no surge of that size is put down to another device.
+`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. `(loadProfile D AlwaysOnBaselineLoadProfile)` says that a load runs all the time, like a laptop and monitor left on all day; it is then counted as part of the baseline and never switched off. A measured surge counts strongly, but not decisively: the MATE3's 2-second samples sometimes miss it, so a run with no surge seen can still go to the right device when its length fits. Two loads of the same power are told apart by their `stateDurationRange`.
 
 Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or edit it on the **Site statements** tab:
 

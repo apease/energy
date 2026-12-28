@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from monitor import config, sitecheck, sitekif  # noqa: E402
 from monitor.server import App, load_site  # noqa: E402
 from monitor.store import Store  # noqa: E402
+from loadid import profiles  # noqa: E402
 from test_monitor import cc, fndc, fx  # noqa: E402
 
 SITE_JSON = ROOT / "examples" / "site.json"
@@ -192,3 +193,13 @@ def test_peak_power_and_state_duration_are_read():
         '(instance F Refrigerator) (electricalLoadOf F S) (stateDurationRange F "humming" 1 2)')
     assert "Duration range upside down or negative" in _titles(
         '(instance F Refrigerator) (electricalLoadOf F S) (stateDurationRange F "compressor" 20 12)')
+
+
+def test_an_always_on_load_profile_is_read():
+    sd = sitekif.read_site("(instance L PortablePersonalComputer) (electricalLoadOf L S) "
+                           "(loadProfile L AlwaysOnBaselineLoadProfile) "
+                           "(instance P MobilePhoneCharger) (electricalLoadOf P S)")
+    loads = {l["id"]: l for l in sd.loads}
+    assert loads["L"].get("always_on") is True and "always_on" not in loads["P"]
+    inv = profiles.inventory_from_dict({"devices": sd.loads}, profiles.load_profiles())
+    assert [d.profile.always_on for d in inv.devices] == [True, False]
