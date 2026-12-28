@@ -203,3 +203,18 @@ def test_an_always_on_load_profile_is_read():
     assert loads["L"].get("always_on") is True and "always_on" not in loads["P"]
     inv = profiles.inventory_from_dict({"devices": sd.loads}, profiles.load_profiles())
     assert [d.profile.always_on for d in inv.devices] == [True, False]
+
+
+def test_a_load_without_a_class_profile_stands_on_its_own_power_range():
+    sd = sitekif.read_site("(instance M Modem) (electricalLoadOf M S) "
+                           "(loadProfile M AlwaysOnBaselineLoadProfile) (statePowerRange M \"on\" 20 45) "
+                           "(instance Q Modem) (electricalLoadOf Q S)")
+    titles = [i["title"] for i in sd.issues]
+    assert "M is known from its own statements" in titles
+    assert "No power profile for Modem" in titles                  # Q gives no power
+    assert [l["id"] for l in sd.loads] == ["M"]
+    inv = profiles.inventory_from_dict({"devices": sd.loads}, profiles.load_profiles())
+    p = inv.devices[0].profile
+    assert p.always_on and [(s.name, s.lo, s.hi) for s in p.states] == [("on", 20.0, 45.0)]
+    with pytest.raises(ValueError):
+        profiles.inventory_from_dict({"devices": [{"id": "Q", "sumo_class": "Modem"}]}, profiles.load_profiles())

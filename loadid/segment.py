@@ -51,6 +51,79 @@ def default_threshold(resolution_w: float) -> float:
     return max(40.0, 3 * resolution_w)   # fine (DC shunt) data: above lighting-level ripple
 
 
+#: Samples coarser than this come from whole-ampere AC readings; finer ones
+#: from the FLEXnet DC shunt.
+COARSE_RES_W = 60.0
+
+
+def _low_level(w: np.ndarray, block: int) -> float:
+    """The level with cycling devices off: the lower quartile of ``block``-sample
+    means (the means smooth whole-ampere flicker; with block 1, of the samples)."""
+    if block > 1 and len(w) >= 2 * block:
+        w = w[: len(w) // block * block].reshape(-1, block).mean(axis=1)
+    return float(np.percentile(w, 25))
+
+
+def align_sources(series: PowerSeries, window: int = 900, block: int = 30,
+                  min_run: int = 15) -> PowerSeries:
+    """Make the level continuous where the series changes measurement source.
+
+    While a generator or the grid charges the battery, the shunt cannot give
+    the load, so the series switches from DC-derived values to the inverter's
+    whole-ampere AC readings.  Taken while it charges, those differ from the
+    shunt's by tens of watts (about 110 W high on a real system), and left
+    alone that offset looks like a device switching on when the AC source
+    starts and off when it stops.
+
+    The shunt's values are the reference.  Each run of coarse samples is
+    shifted by the difference between its low level and the neighbouring fine
+    run's, over ``window`` samples at each boundary (averaged when it has two;
+    900 samples is 30 minutes at the MATE3's 2-second rate, longer than a
+    fridge's run, so the window always holds some time with it off).
+    The low level is used rather than the mean so that a fridge that happens
+    to be running at the boundary is not carried through the whole run, where
+    its cycles are too small to see.  Runs shorter than ``min_run`` samples are
+    flicker, not a change of source, and are left as they are.
+    """
+    n = len(series.t)
+    if n < 2 * min_run:
+        return series
+    coarse = series.res >= COARSE_RES_W
+    runs: List[List] = []        # [start, end, coarse]
+    for i in range(n):
+        if runs and coarse[i] == runs[-1][2]:
+            runs[-1][1] = i + 1
+        else:
+            runs.append([i, i + 1, bool(coarse[i])])
+    merged: List[List] = []
+    for r in runs:
+        if merged and (r[1] - r[0] < min_run or merged[-1][2] == r[2]):
+            merged[-1][1] = r[1]
+        else:
+            merged.append(r)
+    if len(merged) < 2:
+        return series
+    w = series.w.astype(float).copy()
+    shifted = []
+    for k, (s0, e0, is_coarse) in enumerate(merged):
+        if not is_coarse:
+            continue
+        offs = []
+        if k > 0:
+            ps, pe, _ = merged[k - 1]
+            offs.append(_low_level(series.w[s0:min(e0, s0 + window)], block)
+                        - _low_level(series.w[max(ps, pe - window):pe], 1))
+        if k + 1 < len(merged):
+            ns, ne, _ = merged[k + 1]
+            offs.append(_low_level(series.w[max(s0, e0 - window):e0], block)
+                        - _low_level(series.w[ns:min(ne, ns + window)], 1))
+        off = float(np.mean(offs))
+        w[s0:e0] -= off
+        shifted.append(round(off))
+    notes = list(series.notes) + [f"AC readings shifted by {', '.join(f'{o:+d}' for o in shifted)} W to the DC shunt's level"]
+    return PowerSeries(series.t, w, series.res, notes, series.dc_fit, series.ac_w)
+
+
 def segment(series: PowerSeries, threshold_w: Optional[float] = None,
             confirm: int = 3, max_gap_s: Optional[float] = None,
             filter_k: int = 5) -> List[Segment]:
@@ -61,8 +134,10 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
     surges are measured on the raw samples.  A new plateau starts when
     ``confirm`` consecutive filtered samples differ from the current plateau's
     median by more than ``threshold_w``.  Gaps longer than ``max_gap_s`` end a
-    plateau.
+    plateau.  Runs of AC readings are first aligned with the DC shunt's level
+    (``align_sources``), so a change of source is not taken for a switch.
     """
+    series = align_sources(series)
     t, w = series.t, series.w
     if len(t) == 0:
         return []

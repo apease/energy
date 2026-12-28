@@ -213,3 +213,46 @@ def test_a_surge_of_the_wrong_size_does_not_count():
     assert r._surge_fit(0, seg(240 + 150), prev) == "missing"      # AC rounding, not a compressor
     assert r._surge_fit(0, seg(None), prev) == "missing"
     assert r._surge_fit(0, seg(None), None) is None
+
+
+def _source_change_series(offset=110.0, fridge_at_switch=True):
+    """Fine (5 W) samples of a 150 W base, then 40 minutes of whole-ampere AC
+    readings (114 W steps) running ``offset`` high, as while a generator charges
+    the battery, then fine samples again.  A 60 W fridge is running at the switch."""
+    rng = np.random.default_rng(1)
+    t = np.arange(0, 3 * 3600, 2.0)
+    w = np.full(len(t), 150.0) + rng.normal(0, 2, len(t))
+    res = np.full(len(t), 5.0)
+    a, b = int(3600 / 2), int((3600 + 2400) / 2)
+    if fridge_at_switch:
+        w[a - 300:a + 200] += 60.0
+    true_ac = 150.0 + offset
+    amps = np.floor(true_ac / 114.0)
+    frac = true_ac / 114.0 - amps
+    w[a:b] = 114.0 * (amps + (rng.random(b - a) < frac))     # flickers between two ampere steps
+    res[a:b] = 114.0
+    return mate3.PowerSeries(t, w, res)
+
+
+def test_a_change_of_measurement_source_is_not_a_device():
+    series = _source_change_series()
+    aligned = segment.align_sources(series)
+    a, b = int(3600 / 2), int((3600 + 2400) / 2)
+    assert np.mean(aligned.w[a:b]) == pytest.approx(150.0, abs=15)    # back at the shunt's level
+    assert np.array_equal(aligned.w[:a], series.w[:a])                # fine samples untouched
+    inv = profiles.inventory_from_dict({"devices": [
+        {"id": "Charger", "sumo_class": "BatteryCharger", "states": {"charging": [80, 140]}},
+        {"id": "Fridge", "sumo_class": "Refrigerator", "states": {"compressor": [50, 75]}}]}, PROFILES)
+    res = disaggregate.recognize(segment.segment(series), inv, series.resolution_w)
+    # Without the alignment the 110 W offset is taken for the charger, on for the whole run.
+    assert not any(x.device.id == "Charger" for x in res.activities)
+    assert all(x.end <= 3600 + 600 for x in res.activities if x.device.id == "Fridge")
+
+
+def test_short_flickers_of_resolution_are_not_a_change_of_source():
+    t = np.arange(0, 1200, 2.0)
+    w = np.full(len(t), 200.0)
+    res = np.full(len(t), 5.0)
+    res[100:105] = 114.0                  # a few coarse samples among fine ones
+    s = mate3.PowerSeries(t, w, res)
+    assert segment.align_sources(s) is s

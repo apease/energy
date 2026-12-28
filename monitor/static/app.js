@@ -586,8 +586,13 @@ function drawEditor() {
 
   const classes = options.profiles.map((p) => p.sumo_class);
   const loadB = (d) => {
-    const prof = options.profiles.find((p) => p.sumo_class === d.sumo_class) || options.profiles[0];
     d.states = d.states || {};
+    // A class with no profile (a load known from its own power ranges) shows
+    // its own class and states rather than the first profile in the list.
+    const stated = { sumo_class: d.sumo_class, states: Object.entries(d.states).map(([name, w]) => ({ name, w })) };
+    const prof = options.profiles.find((p) => p.sumo_class === d.sumo_class)
+      || (stated.states.length ? stated : options.profiles[0]);
+    const kinds = classes.includes(d.sumo_class) ? classes : [d.sumo_class, ...classes];
     const states = el("div", { class: "states" });
     for (const s of prof.states) {
       const cur = d.states[s.name] || [];
@@ -600,7 +605,7 @@ function drawEditor() {
       states.appendChild(field(`max W`, cur[1], { type: "number", placeholder: s.w[1] }, upd(1)));
     }
     return [field("Id", d.id, { pattern: "[A-Za-z][A-Za-z0-9_-]*" }, set(d, "id")),
-            choice("Kind (SUMO class)", d.sumo_class, classes, (v) => { d.sumo_class = v; d.states = {}; drawEditor(); }),
+            choice("Kind (SUMO class)", d.sumo_class, kinds, (v) => { d.sumo_class = v; d.states = {}; drawEditor(); }),
             field("Label", d.label, {}, set(d, "label")), states];
   };
   listEditor($("ed-loads"), editCfg.loads, loadB);

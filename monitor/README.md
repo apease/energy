@@ -192,7 +192,7 @@ Instead of the Equipment tab's JSON list, the site can be described with the ter
 (loadProfile Laptop1 AlwaysOnBaselineLoadProfile)
 ```
 
-`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. `(loadProfile D AlwaysOnBaselineLoadProfile)` says that a load runs all the time, like a laptop and monitor left on all day; it is then counted as part of the baseline and never switched off. A measured surge counts strongly, but not decisively: the MATE3's 2-second samples sometimes miss it, so a run with no surge seen can still go to the right device when its length fits. Two loads of the same power are told apart by their `stateDurationRange`.
+`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. `(loadProfile D AlwaysOnBaselineLoadProfile)` says that a load runs all the time, like a laptop and monitor left on all day; it is then counted as part of the baseline and never switched off. A measured surge counts strongly, but not decisively: the MATE3's 2-second samples sometimes miss it, so a run with no surge seen can still go to the right device when its length fits. Two loads of the same power are told apart by their `stateDurationRange`. A load whose SUMO class has no load profile, such as a satellite `Modem`, is still recognized if it has a `statePowerRange`; without one it is reported as a problem in the statements.
 
 Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or edit it on the **Site statements** tab:
 

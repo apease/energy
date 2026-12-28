@@ -97,6 +97,28 @@ def load_inventory(path: Path, profiles: Dict[str, DeviceProfile]) -> Inventory:
     return inventory_from_dict(json.loads(Path(path).read_text()), profiles)
 
 
+#: Spell bounds for a device known only from its own statements: a minute to
+#: twelve hours, as for lights and other long constant blocks.
+STATED_SPELL_S = (60.0, 43200.0)
+
+
+def stated_profile(cls: str, d: Dict) -> Optional[DeviceProfile]:
+    """A profile for a device whose class has none, from its own power ranges.
+
+    Each state named in ``states`` becomes a state with that range.  An
+    always-on device is part of the baseline; any other is treated as a long
+    constant block (switched on, left on for a while, switched off).
+    """
+    if not d.get("states"):
+        return None
+    always = bool(d.get("always_on"))
+    spell = (0.0, 1e12) if always else STATED_SPELL_S
+    states = [StateSpec(name, float(lo), float(hi), *spell) for name, (lo, hi) in d["states"].items()]
+    return DeviceProfile(cls, "AlwaysOnBaselineLoadProfile" if always else "LongConstantBlockLoadProfile",
+                         states, activation_cost=0.0 if always else 2.0, always_on=always,
+                         sources=["stated"])
+
+
 def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inventory:
     """Read a site inventory.
 
@@ -114,7 +136,9 @@ def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inven
     ``durations_s`` likewise narrows how long a spell in a state lasts
     (seconds), and ``peak_w`` gives the device's own start-up surge, e.g.
     ``"durations_s": {"compressor": [600, 1200]}, "peak_w": [600, 1000]``.
-    ``always_on`` overrides the profile.  ``baseline_w`` is the range of the
+    ``always_on`` overrides the profile.  A device whose class has no profile
+    is still accepted when it gives ``states``: its profile is built from them
+    (:func:`stated_profile`).  ``baseline_w`` is the range of the
     small loads that are not listed; it is estimated from the data if omitted.
     ``dc_shunt`` names the FLEXnet DC shunt that measures the inverter, e.g.
     ``{"shunt": "A", "measures": "inverter"}`` (see :class:`loadid.mate3.DCShunt`).
@@ -122,9 +146,10 @@ def inventory_from_dict(data: Dict, profiles: Dict[str, DeviceProfile]) -> Inven
     devices = []
     for d in data["devices"]:
         cls = d["sumo_class"]
-        if cls not in profiles:
-            raise ValueError(f"no profile for SUMO class {cls!r} (device {d['id']})")
-        base = profiles[cls]
+        base = profiles.get(cls) or stated_profile(cls, d)
+        if base is None:
+            raise ValueError(f"no profile for SUMO class {cls!r} (device {d['id']}), "
+                             "and no power range of its own")
         states = []
         overrides = d.get("states", {})
         spells = d.get("durations_s", {})

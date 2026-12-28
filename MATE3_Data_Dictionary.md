@@ -677,17 +677,17 @@ A disagreement is shown as a conflict that quotes the statements involved, with 
 
 The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The battery bank's box is tinted by its state of charge (full, usable, warning, critical, by the alert thresholds) and outlined by the direction of the current: solid blue while charging, dashed purple while discharging. It also says both in words, gives the time to full or to the low-battery warning described below, and its text keeps at least 4.5:1 contrast on every tint, in light and dark themes. On a window too narrow for the diagram, such as a phone's, it is drawn vertically, with power flowing down the page, so its text keeps its size.
 
-![System tab: the hardware diagram with live power on each link; the battery box is pale green (usable) with a dashed purple outline (discharging) and the time to the low-battery warning, and the Loads box lists the laptop, the fridge and the laptop's monitor](docs/screenshots/system.png)
+![System tab: the hardware diagram with live power on each link; the generator is running and charging the battery, so the battery box is pale green (usable) with a solid blue outline (charging) and gives the time to full, and the Loads box lists the four loads that are on all day: the laptop, its monitor, the satellite modem and the Wi-Fi router](docs/screenshots/system.png)
 
 The **Details** view's battery tile (and the System view's battery box) says how long until the battery is full while it charges, and until the low-battery warning (then the critical level) while it discharges. The estimate divides the charge still to move by the net battery current averaged over the last 5 minutes. That current already counts every input against every load. It assumes the rate holds, so near full, where a charger tapers, time to full is a lower bound.
 
-![Details tab: battery, solar, generator and load tiles, with the time to the low-battery warning in the battery tile, the power flow, alerts, the power and state-of-charge charts, and the devices recognized running and over the last 3 hours](docs/screenshots/dash.png)
+![Details tab: battery, solar, generator and load tiles, with the time to full in the battery tile, the power flow, alerts, the power and state-of-charge charts, and the devices recognized running and over the last 3 hours](docs/screenshots/dash.png)
 
 The battery temperature reads "not reported" here. The MATE3 reports a temperature only from a sensor on the FLEXnet DC; a remote temperature sensor (RTS) plugged into the inverter or charge controller still compensates their charging, but its reading is not passed on.
 
-The **Running now** and **Device timeline** panels show which listed devices the recognizer thinks were on. In this capture, the 3 hours to 20:17, it found the laptop and its external monitor (stated always on), the fridge's compressor cycles, and the microwave at 17:55 and 17:57. The two microwave runs are the two spikes of about 1.3 kW in the power chart; it was paused between them to stir the food, and they are shown as two runs. Two guesses in the timeline are wrong. The brief mark for the 60 V tool charger just before 18:00 is the fridge's compressor starting, and the marks for the 20 V charger near 19:05 are a small rise in load, since the 20 V charger was not used that day.
+The **Running now** and **Device timeline** panels show which listed devices the recognizer thinks were on. In this capture, the 3 hours to 10:52, the generator started at 08:30 and has been charging the battery at about 1.5 kW since. The recognizer finds only the four loads stated to be on all day: the laptop, its external monitor, the Viasat satellite modem and the Netgear Wi-Fi router. A first version took the generator's start for a 20 V tool charger switching on. When the generator starts, the load figure changes source, from the FLEXnet DC shunt (to ±2 W) to the inverter's whole-amp AC readings (to ±57 W, as the Loads tile says), which ran about 90 W higher here; the AC readings are now shifted to the shunt's level where the two meet, so the change of source no longer looks like a device. While the generator runs, a load as small as the fridge's compressor is below an amp-step and cannot be seen.
 
-Earlier that day a one-minute run of the RV water pump at 16:11 was recognized although the 2-second samples missed its start surge. Its run length (`stateDurationRange`) told it from the toaster, whose power is close.
+Two examples from the previous day's captures show what the recognizer does with short runs. A microwave run, paused to stir the food and then restarted, was shown as two runs of about 1.3 kW. A one-minute run of the RV water pump was recognized although the 2-second samples missed its start surge; its run length (`stateDurationRange`) told it from the toaster, whose power is close.
 
 The **History** view shows generation (solar plus generator or grid), consumption and state of charge for a chosen day, week, month or year. The history is kept in 5-minute buckets in a SQLite file (`monitor/history.py`).
 
@@ -695,11 +695,11 @@ The **History** view shows generation (solar plus generator or grid), consumptio
 
 The **Site statements** view edits the SUO-KIF description and reports what the monitor understood from it, with any problems quoted by line. Here it warns that the charge controller's 54.8 V absorb setting is low for a lithium iron phosphate bank, and notes the equalize settings that such a battery must never use.
 
-![Site statements tab: the SUO-KIF editor, with the system's name shown as MySystem, the devices the monitor understood, and a warning and two notes about the charge settings](docs/screenshots/statements.png)
+![Site statements tab: the SUO-KIF editor, with the system's name shown as MySystem, and below it a note that the satellite modem is recognized from its own power range, and a warning and two notes about the charge settings](docs/screenshots/statements.png)
 
 The **Equipment** view shows the same equipment and loads read-only, with each load's power range, and the alert thresholds, the only values edited there.
 
-![Equipment tab: solar arrays, charge controller, inverter, battery bank, generator, battery monitor, the ten loads with their power ranges, and the alert thresholds](docs/screenshots/equip.png)
+![Equipment tab: solar arrays, charge controller, inverter, battery bank, generator, battery monitor, the twelve loads with their power ranges, and the alert thresholds](docs/screenshots/equip.png)
 
 Further features:
 
@@ -710,7 +710,7 @@ Further features:
 - **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE, and turns vertical on narrow windows and phones.
 - **Sharing.** `?redact` hides the system's name and addresses, for screenshots.
 
-These screenshots were taken on a real system on 27 December 2026 with `?redact`, which hides the system's name and address.
+These screenshots were taken on a real system on the morning of 28 December 2026 with `?redact`, which hides the system's name and address.
 
 ### 5.9 Next steps
 

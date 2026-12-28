@@ -589,16 +589,25 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
     for d in names:
         r = role(d)
         if r == "load" or (d in load_of and r == "other"):
-            if r == "other":
+            stated = r == "other" and d in ranges
+            if r == "other" and not stated:
                 sd.issues.append(_issue("warning", f"No power profile for {cls[d][0]}",
                                         f"{d} is listed as a load, but loadid knows no profile for {cls[d][0]}; "
-                                        "it cannot be recognized.", load_of[d].line))
+                                        "give its power with statePowerRange (for example "
+                                        f"(statePowerRange {d} \"on\" 20 45)) so it can be recognized.",
+                                        None, [load_of[d].cite()]))
                 continue
+            if stated:
+                sd.issues.append(_issue("info", f"{d} is known from its own statements",
+                                        f"loadid has no profile for {cls[d][0]}, so {d} is recognized from its "
+                                        "statePowerRange alone.", None, [load_of[d].cite()]))
             note_class(d)
             dev = {"id": d, "sumo_class": cls[d][0]}
             if d in sd.labels:
                 dev["label"] = sd.labels[d]
-            if d in ranges:
+            if d in ranges and stated:
+                dev["states"] = dict(ranges[d])
+            elif d in ranges:
                 known = {s.name for s in profiles[cls[d][0]].states}
                 bad = [s for s in ranges[d] if s not in known]
                 for s in bad:
@@ -606,7 +615,7 @@ def read_site(text: str, load_classes: Optional[set] = None) -> SiteDescription:
                                             f"Its states are: {', '.join(sorted(known))}", None, sd.cite(d, f"state:{s}")))
                 dev["states"] = {s: v for s, v in ranges[d].items() if s not in bad}
             if d in durations:
-                known = {s.name for s in profiles[cls[d][0]].states}
+                known = set(ranges.get(d, {})) if stated else {s.name for s in profiles[cls[d][0]].states}
                 for s in [s for s in durations[d] if s not in known]:
                     sd.issues.append(_issue("error", f"{cls[d][0]} has no state \"{s}\"",
                                             f"Its states are: {', '.join(sorted(known))}", None,

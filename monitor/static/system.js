@@ -392,7 +392,8 @@ function renderDiagram(st) {
 // -- configuration checks ---------------------------------------------------------------------
 function cites(list) {
   const ul = el("ul", { class: "cites" });
-  for (const s of list || []) ul.appendChild(el("li", {}, (s.line ? `line ${s.line}: ` : "") + (s.text || "")));
+  // Quoted statements can name the system, so they are redacted like the editor's text.
+  for (const s of list || []) ul.appendChild(el("li", {}, (s.line ? `line ${s.line}: ` : "") + redactNames(s.text || "")));
   return ul;
 }
 function checkItem(c, kindWord) {
@@ -429,7 +430,7 @@ function renderChecks(st) {
   $("issues-box").hidden = !iss.length;
   const un = sd.unused || [];
   const ulu = $("unused"); ulu.replaceChildren();
-  un.forEach((u) => ulu.appendChild(el("li", {}, `line ${u.line}: ${u.text} (${u.why})`)));
+  un.forEach((u) => ulu.appendChild(el("li", {}, `line ${u.line}: ${redactNames(u.text)} (${u.why})`)));
   $("unused-sum").textContent = `Statements the monitor does not use (${un.length})`;
   $("unused-box").hidden = !un.length;
   const banner = $("equip-banner");
@@ -449,16 +450,14 @@ window.renderSystem = function (st) {
 // With ?redact, the statements are shown without their opening comment block
 // (which names the owner) and with the system's name replaced.  Saving is
 // disabled then, so the redacted text can never overwrite the real file.
-function redactKif(text) {
+// The system's name and label, as last read from the statements or the state.
+const redactSite = { site: "", label: "" };
+function redactNames(text) {
   if (!REDACT || !text) return text;
-  // Take the system's name and label from the text itself: the statements tab
-  // can load before the first /api/state reply has set lastState.
-  const m = text.match(/\(instance\s+([A-Za-z0-9_]+)\s+[A-Za-z]*System\)/);
-  const site = (m && m[1]) || (lastState && lastState.site) || "";
-  let out = redactText(text.replace(/^(\s*;[^\n]*\n|\s*\n)+/, ""));
+  const site = redactSite.site || (lastState && lastState.site) || "";
+  const label = redactSite.label || (((lastState || {}).site_description || {}).labels || {})[site];
+  let out = redactText(text);
   if (site) {
-    const lm = text.match(new RegExp(`\\(termFormat\\s+\\S+\\s+${site}\\s+"([^"]*)"\\)`));
-    const label = (lm && lm[1]) || (((lastState || {}).site_description || {}).labels || {})[site];
     out = out.split(site).join("MySystem");
     if (label) out = out.split(label).join(REDACT_NAME);
     // Other names built on the system's name (e.g. its MATE3's) lose that part too.
@@ -466,6 +465,18 @@ function redactKif(text) {
     if (stem.length >= 3) out = out.split(stem).join("My");
   }
   return out;
+}
+function redactKif(text) {
+  if (!REDACT || !text) return text;
+  // Take the system's name and label from the text itself: the statements tab
+  // can load before the first /api/state reply has set lastState.
+  const m = text.match(/\(instance\s+([A-Za-z0-9_]+)\s+[A-Za-z]*System\)/);
+  if (m) {
+    redactSite.site = m[1];
+    const lm = text.match(new RegExp(`\\(termFormat\\s+\\S+\\s+${m[1]}\\s+"([^"]*)"\\)`));
+    if (lm) redactSite.label = lm[1];
+  }
+  return redactNames(text.replace(/^(\s*;[^\n]*\n|\s*\n)+/, ""));
 }
 window.loadStatements = async function () {
   if (REDACT) $("kif-save").disabled = true;
