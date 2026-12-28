@@ -83,7 +83,14 @@ The MATE3s also serves its configuration as `CONFIG.XML`. It names each device's
 
 ## The System view
 
-The System tab uses one large type size throughout (16 px, with 18 px titles). Its diagram is drawn at full size rather than shrunk to fit, so on a window narrower than about 1,880 pixels it scrolls sideways instead of making the text smaller. The **Theme** setting in the header chooses Light, Dark or Auto (the system's setting); the browser remembers the choice.
+The System tab uses one large type size throughout (16 px, with 18 px titles). Its diagram is drawn at full size rather than shrunk to fit. When the horizontal layout does not fit the window (narrower than about 1,860 pixels for a system like the example), the diagram turns vertical instead, so the text stays the same size and nothing scrolls sideways:
+
+- Power flows down the page: arrays, charge controllers, the battery bank with its FLEXnet DC, the AC source, inverters, then the loads.
+- Boxes in the same row of that order sit side by side when they fit, as on a tablet, and are stacked on a phone.
+- A link that would cross a box goes round it through a lane at the right.
+- The MATE3 + HUB box lists each device's port instead of drawing a dashed line to it.
+
+The diagram is redrawn when the window is resized or a phone is turned. On a narrow screen (under 760 pixels) the header scrolls away with the page, the tabs scroll sideways in one row, and the Details charts label each line's end with its value alone, since the legend names the lines. The **Theme** setting in the header chooses Light, Dark or Auto (the system's setting); the browser remembers the choice.
 
 The first tab shows:
 
@@ -92,7 +99,7 @@ The first tab shows:
   - Each box gives the live values from its own MATE3 record, its HUB port, and its status in words and color: OK, Warning, Fault, *Check description* (a conflict) or No data.
   - The battery bank's box is tinted by its state of charge: green when full (100%), pale green when usable, amber below the `soc_warning` level and red below `soc_critical`. Its outline shows the direction: solid blue while charging, dashed purple while discharging, and the plain border when idle (under 25 W either way). The box also says both in words, for example "69% charged · usable" and "▲ charging 340 W". While it charges or discharges, it also gives the time estimate from the Details tab, for example "Full in 5 h 01 min" or "Low warning in 16 h 06 min". Every line of text keeps a contrast of at least 4.5:1 on each tint, in the light and the dark theme.
   - Links carry the power between parts. Their width grows with the power, and their dashes move the way it flows; with reduced motion set, they stand still.
-  - Dashed grey lines show the HUB network, labelled with ports.
+  - Dashed grey lines show the HUB network, labelled with ports (in the vertical layout, the MATE3 + HUB box lists the ports).
 - **Configuration checks**: the conflicts between the description and the data stream (below), problems in the statements themselves, and the statements the monitor does not use.
 
 ## The History tab

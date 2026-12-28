@@ -675,7 +675,7 @@ Every statement the data stream can confirm is checked against it:
 
 A disagreement is shown as a conflict that quotes the statements involved, with their line numbers, and what was observed.
 
-The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The battery bank's box is tinted by its state of charge (full, usable, warning, critical, by the alert thresholds) and outlined by the direction of the current: solid blue while charging, dashed purple while discharging. It also says both in words, gives the time to full or to the low-battery warning described below, and its text keeps at least 4.5:1 contrast on every tint, in light and dark themes.
+The **System** view draws the hardware from the description as simple line drawings, OPTICS RE style, with live power on every link. The battery bank's box is tinted by its state of charge (full, usable, warning, critical, by the alert thresholds) and outlined by the direction of the current: solid blue while charging, dashed purple while discharging. It also says both in words, gives the time to full or to the low-battery warning described below, and its text keeps at least 4.5:1 contrast on every tint, in light and dark themes. On a window too narrow for the diagram, such as a phone's, it is drawn vertically, with power flowing down the page, so its text keeps its size.
 
 ![System tab: the hardware diagram with live power on each link; the battery box is pale green (usable) with a dashed purple outline (discharging) and the time to the low-battery warning, and the Loads box lists the laptop, the fridge and the laptop's monitor](docs/screenshots/system.png)
 
@@ -707,7 +707,7 @@ Further features:
 - **Battery shunt check.** A shunt described as on the battery cable is checked by comparing its readings with the charge controllers' output less the inverter's estimated draw. They're also compared with the controllers alone, the inverter alone, and the battery wired backwards.
 - **Charger settings.** Stage voltages and cut-outs from the description are checked against the battery's chemistry and cell limits.
 - **History.** The **History** tab keeps 5-minute energy and state-of-charge buckets in SQLite, and shows any day, week, month or year.
-- **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE.
+- **Display.** The diagram draws each component as a simple line drawing, like OutBack's OPTICS RE, and turns vertical on narrow windows and phones.
 - **Sharing.** `?redact` hides the system's name and addresses, for screenshots.
 
 These screenshots were taken on a real system on 27 December 2026 with `?redact`, which hides the system's name and address.

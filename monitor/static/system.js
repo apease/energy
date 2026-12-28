@@ -188,18 +188,18 @@ function titleLines(title, width) {
   return cut > 0 ? [title.slice(0, cut), title.slice(cut + 1)] : [title];
 }
 
-function renderDiagram(st) {
-  const box = $("diagram");
-  if (!box || box.offsetParent === null) return;   // tab hidden
-  const { nodes, links } = buildModel(st);
-  const hub = nodes.filter((n) => n.port != null);
-  // Each box is as tall as its lines; boxes in a column keep their order and never overlap.
+// Narrow windows (phones, or a desktop window too small for the horizontal
+// layout at full size) get the vertical layout: power flows down the page.
+const VMAXW = 340, VSOLOW = 380, VMINW = 250, VGAP = 64, HGAP = 16, VGUT = 56;
+function boxHeight(n) { return PAD + LINE * (2 + n.titleLines.length + n.lines.filter((l) => l).length) + 6; }
+
+function layoutHorizontal(nodes) {
   const pos = {};
   for (const n of nodes) {
     n.titleLines = titleLines(n.title, BOXW[n.col]);
-    const h = PAD + LINE * (2 + n.titleLines.length + n.lines.filter((l) => l).length) + 6;
-    pos[n.id] = { x: COLX[n.col], y: n.row * ROWH, w: BOXW[n.col], h };
+    pos[n.id] = { x: COLX[n.col], y: n.row * ROWH, w: BOXW[n.col], h: boxHeight(n) };
   }
+  // Boxes in a column keep their order and never overlap.
   for (let c = 0; c < BOXW.length; c++) {
     const col = nodes.filter((n) => n.col === c).sort((a, b) => a.row - b.row);
     for (let i = 1; i < col.length; i++) {
@@ -209,36 +209,129 @@ function renderDiagram(st) {
   }
   const top = Math.min(...Object.values(pos).map((p) => p.y));
   for (const p of Object.values(pos)) p.y += 16 - top;
+  return { pos, W: COLX[COLX.length - 1] + BOXW[BOXW.length - 1] + 8 };
+}
+
+// Tiers from top to bottom: arrays, controllers, battery and its monitor,
+// the AC source, inverters, loads.  A tier's boxes sit side by side when they
+// fit, and are stacked otherwise.
+function layoutVertical(nodes, avail) {
+  const W = Math.max(300, Math.min(avail, 900));
+  const inner = W - VGUT - 8;
+  const tierOf = (n) => (n.col <= 2 ? n.col : n.col === 3 ? (n.row < 0 ? 3 : 4) : 5);
+  const tiers = [];
+  for (const n of nodes) (tiers[tierOf(n)] = tiers[tierOf(n)] || []).push(n);
+  const pos = {};
+  let y = 16;
+  for (const t of tiers.filter(Boolean)) {
+    t.sort((a, b) => a.row - b.row);
+    const sideW = Math.min(VMAXW, (inner - (t.length - 1) * HGAP) / t.length);
+    if (t.length > 1 && sideW >= VMINW) {
+      let x = 8 + (inner - (t.length * sideW + (t.length - 1) * HGAP)) / 2;
+      for (const n of t) {
+        n.titleLines = titleLines(n.title, sideW);
+        pos[n.id] = { x, y, w: sideW, h: boxHeight(n) };
+        x += sideW + HGAP;
+      }
+      const tb = y + Math.max(...t.map((n) => pos[n.id].h));
+      for (const n of t) pos[n.id].tb = tb;
+      y = tb + VGAP;
+    } else {
+      const w = Math.min(VSOLOW, inner);
+      for (const n of t) {
+        n.titleLines = titleLines(n.title, w);
+        pos[n.id] = { x: 8 + (inner - w) / 2, y, w, h: boxHeight(n) };
+        pos[n.id].tb = y + pos[n.id].h;
+        y += pos[n.id].h + VGAP;
+      }
+    }
+  }
+  return { pos, W };
+}
+
+// A link's path and where its wattage label goes.  Horizontal layout: side to
+// side.  Vertical layout: bottom to top when nothing is in the way, otherwise
+// round the boxes through a lane on the right.
+function routeLink(a, b, pos, vertical, lanes) {
+  const overlapY = a.y < b.y + b.h && b.y < a.y + a.h;
+  if (!vertical || overlapY) {
+    const stacked = Math.abs(a.x - b.x) < 5 && !overlapY;
+    let [x1, y1] = stacked ? [a.x + a.w / 2, a.y + a.h] : [a.x + a.w, a.y + a.h / 2];
+    let [x2, y2] = stacked ? [b.x + b.w / 2, b.y] : [b.x, b.y + b.h / 2];
+    if (!stacked && a.x > b.x) { [x1, y1] = [a.x, a.y + a.h / 2]; [x2, y2] = [b.x + b.w, b.y + b.h / 2]; }
+    const mx = (x1 + x2) / 2;
+    return stacked
+      ? { d: `M${x1},${y1} L${x2},${y2}`, lx: x1 + 8, ly: (y1 + y2) / 2, anchor: "start" }
+      : { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, lx: mx, ly: (y1 + y2) / 2 - 6, anchor: "middle" };
+  }
+  const ax = a.x + a.w / 2, ay = a.y + a.h, bx = b.x + b.w / 2, by = b.y;
+  const x0 = Math.min(ax, bx) - 6, x1 = Math.max(ax, bx) + 6;
+  const blocked = Object.values(pos).some((p) => p !== a && p !== b && p.x < x1 && p.x + p.w > x0 && p.y < by && p.y + p.h > ay);
+  if (!blocked) {
+    const my = (ay + by) / 2;
+    return { d: `M${ax},${ay} C${ax},${my} ${bx},${my} ${bx},${by}`, lx: Math.max(ax, bx) + 8, ly: ay + 20, anchor: "start" };
+  }
+  const k = lanes.n++;
+  const right = Math.max(...Object.values(pos).map((p) => p.x + p.w));
+  const lane = right + 14 + k * Math.min(12, (VGUT - 20) / Math.max(1, lanes.total));
+  // Leave and enter at three quarters of the way across, clear of the direct links at the middle.
+  const sx = a.x + a.w * 0.75, ex = b.x + b.w * 0.75;
+  const yA = (a.tb || ay) + 14 + 6 * k, yB = by - 12 - 6 * k;
+  return { d: `M${sx},${ay} V${yA} H${lane} V${yB} H${ex} V${by}`, lx: lane - 6, ly: yB - 5, anchor: "end" };
+}
+
+function renderDiagram(st) {
+  const box = $("diagram");
+  if (!box || box.offsetParent === null) return;   // tab hidden
+  const { nodes, links } = buildModel(st);
+  const hub = nodes.filter((n) => n.port != null);
+  // Each box is as tall as its lines.  The horizontal layout is used only
+  // when it fits the panel at full size.
+  const avail = box.clientWidth || 1000;
+  let L0 = layoutHorizontal(nodes);
+  const vertical = L0.W > avail;
+  if (vertical) L0 = layoutVertical(nodes, avail);
+  const { pos, W } = L0;
+  box.dataset.layout = vertical ? "vertical" : "horizontal";
+  const hubNote = $("diagram-hub-note");
+  if (hubNote) hubNote.textContent = vertical
+    ? "The MATE3 + HUB box lists the port each device is on."
+    : "Dashed grey lines are the HUB network, labelled with each device's port.";
   const bottom = Math.max(...Object.values(pos).map((p) => p.y + p.h));
-  const W = COLX[COLX.length - 1] + BOXW[BOXW.length - 1] + 8;
-  const H = bottom + (hub.length ? 150 : 16);
+  const hubLines = vertical ? [...hub].sort((a, b) => a.port - b.port).map((n) => `port ${n.port}: ${n.title}`) : [];
+  const H = bottom + (hub.length ? (vertical ? 40 + 64 + LINE * hubLines.length : 150) : 16);
   const svg = el("svg:svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "diagram-svg" });
-  const mid = (p) => [p.x + p.w / 2, p.y + p.h / 2];
   // Power links.  Their wattage labels go on last, so no box covers them.
   const labels = [];
+  const lanes = { n: 0, total: 3 };
   for (const L of links) {
     const a = pos[L.from], b = pos[L.to];
     if (!a || !b) continue;
-    const vertical = Math.abs(a.x - b.x) < 5;
-    let [x1, y1] = vertical ? [a.x + a.w / 2, a.y + a.h] : [a.x + a.w, a.y + a.h / 2];
-    let [x2, y2] = vertical ? [b.x + b.w / 2, b.y] : [b.x, b.y + b.h / 2];
-    if (!vertical && a.x > b.x) { [x1, y1] = [a.x, a.y + a.h / 2]; [x2, y2] = [b.x + b.w, b.y + b.h / 2]; }
+    const r = routeLink(a, b, pos, vertical, lanes);
     const w = L.w == null ? 0 : L.w;
     const reverse = w < 0;
-    const mx = (x1 + x2) / 2;
-    const d = vertical ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
-    svg.appendChild(el("svg:path", { d, class: "dlink" }));
+    svg.appendChild(el("svg:path", { d: r.d, class: "dlink" }));
     if (Math.abs(w) > 5) {
       const width = Math.min(10, 2 + Math.sqrt(Math.abs(w)) / 9);
-      const p = el("svg:path", { d, class: "dflow" + (reverse ? " rev" : ""), stroke: css(L.color), "stroke-width": width });
-      svg.appendChild(p);
+      svg.appendChild(el("svg:path", { d: r.d, class: "dflow" + (reverse ? " rev" : ""), stroke: css(L.color), "stroke-width": width }));
     }
-    const lx = vertical ? x1 + 8 : mx, ly = vertical ? (y1 + y2) / 2 : (y1 + y2) / 2 - 6;
-    labels.push(el("svg:text", { x: lx, y: ly, class: "dval", "text-anchor": vertical ? "start" : "middle" },
+    labels.push(el("svg:text", { x: r.lx, y: r.ly, class: "dval", "text-anchor": r.anchor },
                        L.w == null ? "" : fmtW(Math.abs(w)) + (reverse ? " ←" : "")));
   }
+  // HUB network.  Vertically, the box lists the ports instead of drawing a
+  // line to each device, which would cross the power links.
+  if (hub.length && vertical) {
+    const hw = Math.min(VSOLOW, W - VGUT - 8), hx = 8 + (W - VGUT - 8 - hw) / 2, hy = bottom + 40;
+    const g = el("svg:g", { class: "dhub", transform: `translate(${hx},${hy})` });
+    g.appendChild(el("svg:rect", { width: hw, height: 64 + LINE * hubLines.length, rx: 9, class: "dnode hubbox" }));
+    g.appendChild(icon("hub", 12, 12, 40));
+    g.appendChild(el("svg:text", { x: 66, y: 27, class: "dtitle" }, "MATE3 + HUB"));
+    g.appendChild(el("svg:text", { x: 66, y: 51, class: "dline" }, redactText(`${(st.source || {}).name || ""}`)));
+    hubLines.forEach((t, i) => g.appendChild(el("svg:text", { x: 14, y: 51 + LINE * (i + 1), class: "dline" }, t)));
+    svg.appendChild(g);
+  }
   // HUB network.
-  if (hub.length) {
+  if (hub.length && !vertical) {
     const hw = 340, hx = COLX[2] + BOXW[2] / 2 - hw / 2, hy = bottom + 80;
     svg.appendChild(el("svg:rect", { x: hx, y: hy, width: hw, height: 64, rx: 9, class: "dnode hubbox" }));
     svg.appendChild(icon("hub", hx + 12, hy + 12, 40));
@@ -281,7 +374,7 @@ function renderDiagram(st) {
   labels.forEach((t) => svg.appendChild(t));
   box.replaceChildren(svg);
   // Shorten any text that would run past its box (the tooltip keeps it whole).
-  svg.querySelectorAll(".dgroup").forEach((g) => {
+  svg.querySelectorAll(".dgroup, .dhub").forEach((g) => {
     const w = +g.querySelector(".dnode").getAttribute("width");
     g.querySelectorAll("text").forEach((t) => {
       const room = w - +t.getAttribute("x") - 10;

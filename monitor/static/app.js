@@ -97,12 +97,24 @@ setInterval(pollHistory, 10000);
 pollState();
 pollHistory();
 // Open the tab named in the address (#history etc.), once every script has loaded.
-window.addEventListener("load", () => {
+function openHashTab() {
   const want = location.hash.slice(1);
   const b = want && document.querySelector(`.tabs button[data-tab="${want}"]`);
   if (b) b.click();
+}
+window.addEventListener("load", openHashTab);
+window.addEventListener("hashchange", openHashTab);
+// Redraw what is sized to the window when it is resized or a phone is turned:
+// the charts, the timeline and the System diagram, which goes vertical when
+// the window is too narrow for its horizontal layout.
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    renderCharts();
+    if (lastState) { renderTimeline(lastState); if (window.renderSystem) window.renderSystem(lastState); }
+  }, 120);
 });
-window.addEventListener("resize", () => { renderCharts(); if (lastState) renderTimeline(lastState); });
 
 // -- tiles ---------------------------------------------------------------------
 function fmtDuration(h) {
@@ -354,7 +366,10 @@ function lineChart(box, rows, series, opts = {}) {
   box.replaceChildren();
   if (!rows.length) { box.appendChild(el("p", { class: "muted" }, "No data yet.")); return; }
   const W = box.clientWidth || 600, H = box.clientHeight || 200;
-  const m = { l: 52, r: 120, t: 8, b: 22 };
+  // On a narrow screen the end labels give only the value (the legend above
+  // names the series), so the plot keeps most of the width.
+  const narrow = W < 560;
+  const m = { l: 52, r: narrow ? 62 : 120, t: 8, b: 22 };
   const t0 = rows[0].t, t1 = rows[rows.length - 1].t || t0 + 1;
   let lo = opts.min ?? Infinity, hi = opts.max ?? -Infinity;
   if (opts.min == null || opts.max == null) {
@@ -370,7 +385,7 @@ function lineChart(box, rows, series, opts = {}) {
     svg.appendChild(el("svg:line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? "baseline" : "gridline" }));
     svg.appendChild(el("svg:text", { x: m.l - 6, y: y(v) + 4, "text-anchor": "end", class: "tick" }, opts.fmt ? opts.fmt(v) : tickW(v)));
   }
-  for (const t of timeTicks(t0, t1, 6))
+  for (const t of timeTicks(t0, t1, Math.max(2, Math.min(6, Math.floor((W - m.l - m.r) / 64)))))
     svg.appendChild(el("svg:text", { x: x(t), y: H - 6, "text-anchor": "middle", class: "tick" }, hhmm(t)));
   const ends = [];
   for (const s of series) {
@@ -390,7 +405,7 @@ function lineChart(box, rows, series, opts = {}) {
   ends.sort((a, b) => a.y - b.y);
   for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 13) ends[i].y = ends[i - 1].y + 13;
   for (const e of ends)
-    svg.appendChild(el("svg:text", { x: W - m.r + 6, y: e.y + 4, class: "endlabel" }, `${e.s.name} ${opts.fmt ? opts.fmt(e.v) : fmtW(e.v)}`));
+    svg.appendChild(el("svg:text", { x: W - m.r + 6, y: e.y + 4, class: "endlabel" }, `${narrow ? "" : e.s.name + " "}${opts.fmt ? opts.fmt(e.v) : fmtW(e.v)}`));
   // Crosshair + one tooltip for every series.
   const cross = el("svg:line", { y1: m.t, y2: H - m.b, class: "crosshair", visibility: "hidden" });
   svg.appendChild(cross);
