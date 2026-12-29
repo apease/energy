@@ -1,5 +1,6 @@
 """Tests for the loadid recognizer.  Run: python -m pytest tests"""
 
+import dataclasses
 import datetime as dt
 import sys
 from pathlib import Path
@@ -288,6 +289,85 @@ def test_a_device_smaller_than_one_ampere_step_is_seen_in_coarse_readings():
 def test_flicker_alone_does_not_split_a_coarse_plateau(seed):
     series, _, _ = _coarse_series(fridge=False, seed=seed)
     assert len(segment.segment(series)) == 1
+
+
+def _flat(t0, hours, w, res=5.0):
+    return segment.Segment(t0, t0 + hours * 3600, w, 2.0, int(hours * 1800), res_w=res)
+
+
+#: An always-on load stated higher than it draws (105 W in the middle of its
+#: range, 95 W measured) and a 40 W screen that is on all day and off at night.
+_DAY_INV = {"devices": [
+    {"id": "Laptop", "sumo_class": "Modem", "always_on": True, "states": {"on": [60, 150]}},
+    {"id": "Screen", "sumo_class": "Modem", "states": {"on": [30, 50]}}]}
+
+
+def test_a_load_on_for_the_whole_window_is_found_with_the_days_baseline():
+    inv = profiles.inventory_from_dict(_DAY_INV, PROFILES)
+    window = [_flat(0, 3, 135.0)]                          # mid-afternoon: the screen is on throughout
+    alone = disaggregate.recognize(window, inv, 5.0)
+    # Within the window, 135 W is all baseline: the screen is never seen.
+    assert alone.baseline[0] > 0 and not any(a.device.id == "Screen" for a in alone.activities)
+    history = [_flat(-22 * 3600, 8, 95.0), _flat(-14 * 3600, 14, 135.0)]    # a night, then a day
+    base = disaggregate.estimate_baseline(history, inv, 5.0)
+    assert sum(base) / 2 == pytest.approx(95.0 - 105.0, abs=1.0)    # it draws less than stated
+    seen = disaggregate.recognize(window, dataclasses.replace(inv, baseline_w=base), 5.0)
+    assert any(a.device.id == "Screen" for a in seen.activities)
+
+
+def test_the_baseline_correction_stops_at_the_bottom_of_the_stated_ranges():
+    inv = profiles.inventory_from_dict(_DAY_INV, PROFILES)
+    base = disaggregate.estimate_baseline([_flat(0, 24, 20.0)], inv, 5.0)    # far below 60 W
+    assert sum(base) / 2 == pytest.approx(60.0 - 105.0, abs=1.0)
+
+
+def _seg(t0, secs, w, peak=None):
+    return segment.Segment(t0, t0 + secs, w, 2.0, max(1, int(secs / 2)), peak_w=peak, res_w=4.0)
+
+
+_BRIEF_INV = {"devices": [
+    {"id": "Charger", "sumo_class": "BatteryCharger", "states": {"charging": [50, 120]}},
+    {"id": "Lights", "sumo_class": "LedBulb", "states": {"lit": [5, 80]}},
+    {"id": "Pump", "sumo_class": "WellPump", "states": {"motor": [750, 1000]}},
+    {"id": "Fridge", "sumo_class": "Refrigerator", "states": {"compressor": [50, 75]}}]}
+
+
+def test_a_half_minute_motor_blip_is_an_unlisted_load_not_a_charger():
+    # 29 Dec 2026, 12:49:38: +83 W for 33 s with a 610 W surge, back to the level after.
+    inv = profiles.inventory_from_dict(_BRIEF_INV, PROFILES)
+    segs = [_seg(0, 400, 225.0), _seg(400, 33, 308.0, peak=610.0), _seg(433, 600, 217.0)]
+    res = disaggregate.recognize(segs, inv, 4.0)
+    assert [(a.start, a.end) for a in res.unlisted] == [(400, 433)]
+    assert not any(a.device.id == "Charger" for a in res.activities)
+    assert len(res.segments) == 1                               # joined into one plateau
+
+
+def test_a_brief_run_that_a_listed_device_explains_is_kept():
+    inv = profiles.inventory_from_dict(_BRIEF_INV, PROFILES)
+    segs = [_seg(0, 400, 140.0), _seg(400, 52, 1000.0, peak=4200.0), _seg(452, 600, 140.0)]
+    res = disaggregate.recognize(segs, inv, 4.0)
+    assert not res.unlisted and any(a.device.id == "Pump" for a in res.activities)
+
+
+def test_a_start_up_spike_becomes_the_surge_of_the_plateau_after_it():
+    inv = profiles.inventory_from_dict(_BRIEF_INV, PROFILES)
+    segs = [_seg(0, 600, 95.0), _seg(600, 6, 390.0), _seg(606, 900, 157.0), _seg(1506, 600, 95.0)]
+    kept, unlisted = disaggregate.brief_unlisted(segs, inv)
+    assert not unlisted and len(kept) == 3
+    assert kept[1].start == 600 and kept[1].mean_w == 157.0 and kept[1].peak_w == 390.0
+
+
+def test_a_surge_missing_from_whole_amp_readings_does_not_count_against_a_motor():
+    inv = profiles.inventory_from_dict({"devices": [
+        {"id": "Pump", "sumo_class": "WellPump", "states": {"motor": [750, 1000]}, "peak_w": [3500, 5000]}]},
+        PROFILES)
+    rec = disaggregate.Recognizer(inv, 114.0)
+    prev = segment.Segment(0, 600, 140.0, 50.0, 300, res_w=114.0)
+    coarse = segment.Segment(600, 652, 990.0, 50.0, 26, res_w=114.0)
+    fine = segment.Segment(600, 652, 990.0, 5.0, 26, res_w=4.0)
+    assert rec.devs[0].profile.peak == (3500, 5000)
+    assert rec._surge_fit(0, coarse, prev) is None                  # 2-second AC readings miss it
+    assert rec._surge_fit(0, fine, prev) == "missing"               # the shunt would have shown it
 
 
 def test_short_flickers_of_resolution_are_not_a_change_of_source():

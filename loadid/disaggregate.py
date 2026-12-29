@@ -30,8 +30,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .profiles import MOTOR_PROFILES, Device, Inventory
-from .segment import Segment, default_threshold
+from .profiles import MOTOR_PROFILES, Device, DeviceProfile, Inventory, StateSpec
+from .segment import COARSE_RES_W, Segment, default_threshold
 
 
 @dataclass
@@ -60,6 +60,9 @@ class Settings:
     sigma_floor_w: float = 15.0
     sigma_rel: float = 0.03
     init_rounds: int = 4            # devices that may already be on at the start
+    # Set brief excursions that no listed device can explain aside before the
+    # search, as loads that are not on the list (see ``brief_unlisted``).
+    unlisted: bool = True
 
 
 @dataclass
@@ -88,6 +91,105 @@ class Result:
     activities: List[Activity]
     baseline: Tuple[float, float]
     residual_w: np.ndarray                    # plateau mean - explained mid power
+    #: Brief excursions put down to a load that is not on the list.
+    unlisted: List[Activity] = field(default_factory=list)
+
+
+#: A plateau shorter than this that steps up and comes back is a brief
+#: excursion (see ``brief_unlisted``).
+BRIEF_S = 90.0
+#: The smallest such step, and how close the level must come back: within
+#: BRIEF_RETURN of the step or BRIEF_RETURN_W, whichever is smaller (a device
+#: that switched on and stays on, such as a fridge after its start-up surge,
+#: does not come back).  An excursion lasts at least BRIEF_MIN_S: one or two
+#: samples are a surge, not a load.
+BRIEF_MIN_S = 10.0
+BRIEF_MIN_W = 30.0
+BRIEF_RETURN = 0.3
+BRIEF_RETURN_W = 30.0
+#: A listed device can explain an excursion when it runs in one of its states
+#: for as briefly as the excursion's length times this, at a power within
+#: BRIEF_POWER_TOL of the state's range.
+BRIEF_SPELL_SLACK = 2.0
+BRIEF_POWER_TOL = 0.25
+UNLISTED_DEVICE = Device("UnlistedBriefLoad",
+                         DeviceProfile("ElectricDevice", "UnlistedBriefLoad", [StateSpec("on", 0.0, 1e6, 0.0, BRIEF_S)]),
+                         "load not on the list")
+
+
+#: An excursion whose start-up surge stands this many times its step above the
+#: level before it was a motor starting.
+BRIEF_SURGE_RATIO = 2.0
+
+
+def _explains(dev: Device, step_w: float, dur_s: float, surge_w: Optional[float] = None) -> bool:
+    """Could ``dev`` switch on by ``step_w`` for only ``dur_s`` seconds, with a
+    start-up surge of ``surge_w`` above the level before (None: none seen)?"""
+    p = dev.profile
+    if p.always_on:
+        return False
+    if surge_w is not None and surge_w > BRIEF_SURGE_RATIO * step_w:
+        # A large surge: only a motor, or a device whose own surge was measured.
+        if not ((p.profile in MOTOR_PROFILES and p.surge_ratio >= 1.5) or p.peak):
+            return False
+    for st in p.states:
+        lo, hi = st.lo * (1 - BRIEF_POWER_TOL), st.hi * (1 + BRIEF_POWER_TOL)
+        if lo <= step_w <= hi and st.min_s <= dur_s * BRIEF_SPELL_SLACK:
+            return True
+    return False
+
+
+def brief_unlisted(segs: List[Segment], inventory: Inventory) -> Tuple[List[Segment], List[Activity]]:
+    """Set aside brief excursions that no listed device can explain.
+
+    A plateau shorter than BRIEF_S that the power steps up into and comes back
+    from is a brief excursion.  If no listed device runs that briefly at that
+    power (a battery charger charges for twenty minutes or more), something not
+    on the list was used for a moment: a drill, a hair dryer, a blender.  A
+    start-up surge far larger than the step marks a motor, which rules out
+    devices that do not surge (lights, chargers).  The
+    search would otherwise have to give it to some listed device, however long
+    that device's spells are.  The excursion is reported as an unlisted load
+    and its plateau is joined to the ones around it.
+
+    A plateau of a few seconds above the level that follows it, where a device
+    switches on and stays on, is that device's start-up surge: it becomes the
+    peak of the plateau after it.
+    """
+    out: List[Segment] = []
+    found: List[Activity] = []
+    k = 0
+    while k < len(segs):
+        seg = segs[k]
+        if out and k + 1 < len(segs) and seg.duration < BRIEF_S and not seg.gap_before \
+                and not segs[k + 1].gap_before:
+            before, after = out[-1], segs[k + 1]
+            up = seg.mean_w - before.mean_w
+            back = after.mean_w - before.mean_w
+            surge = None if seg.peak_w is None else seg.peak_w - before.mean_w
+            if seg.duration < BRIEF_MIN_S and back >= BRIEF_MIN_W and seg.mean_w > after.mean_w:
+                # A few samples above a device's new level as it starts: its
+                # start-up surge, not a load of its own.
+                peak = max(seg.peak_w or seg.mean_w, seg.mean_w, after.peak_w or 0.0)
+                out.append(Segment(seg.start, after.end, after.mean_w, after.std_w, after.n, peak,
+                                   seg.gap_before, after.res_w))
+                k += 2
+                continue
+            if up >= BRIEF_MIN_W and seg.duration >= BRIEF_MIN_S \
+                    and abs(back) <= min(BRIEF_RETURN_W, BRIEF_RETURN * up) \
+                    and not any(_explains(d, up, seg.duration, surge) for d in inventory.devices):
+                found.append(Activity(UNLISTED_DEVICE, seg.start, seg.end, 1.0, {"on": seg.duration},
+                                      float(seg.mean_w)))
+                # Join before and after into one plateau around the excursion.
+                n = before.n + after.n
+                mean = (before.mean_w * before.n + after.mean_w * after.n) / max(n, 1)
+                out[-1] = Segment(before.start, after.end, mean, max(before.std_w, after.std_w), n,
+                                  before.peak_w, before.gap_before, max(before.res_w, after.res_w))
+                k += 2
+                continue
+        out.append(seg)
+        k += 1
+    return out, found
 
 
 @dataclass
@@ -103,8 +205,8 @@ class Recognizer:
     def __init__(self, inventory: Inventory, resolution_w: float,
                  settings: Optional[Settings] = None):
         self.inv = inventory
-        self.devs = inventory.devices
         self.cfg = settings or Settings()
+        self.devs = inventory.devices
         self.res = resolution_w
         # Per device, per state (state 0 is off, drawing standby power):
         # mid power, power variance, duration limits, rarity.
@@ -152,6 +254,10 @@ class Recognizer:
         var = self.base_var + sum(self.var[d][s] for d, s in enumerate(states))
         return mid, var
 
+    def _plateau(self, states: Sequence[int], seg: Segment) -> float:
+        """The plateau's fit under a joint state."""
+        return self._fit(*self._sums(states), seg)
+
     def _fit(self, mid: float, var: float, seg: Segment) -> float:
         """Log-likelihood of the plateau mean under a hypothesis.
 
@@ -190,6 +296,10 @@ class Recognizer:
         None if the data cannot tell (no device surge, a gap before the step)."""
         peak = self.devs[d].profile.peak
         if peak is None or prev is None or seg.gap_before:
+            return None
+        if seg.peak_w is None and seg.res_w >= COARSE_RES_W:
+            # Whole-amp AC readings every 2 s usually miss a motor's sub-second
+            # surge, so its absence there says nothing.
             return None
         surge = 0.0 if seg.peak_w is None else seg.peak_w - prev.mean_w   # other loads cancel, as in _edge
         tol = self.cfg.surge_tolerance
@@ -309,15 +419,7 @@ class Recognizer:
     def _estimate_baseline(self, segs: List[Segment]) -> Tuple[float, float]:
         if self.inv.baseline_w:
             return tuple(self.inv.baseline_w)  # type: ignore[return-value]
-        means = np.array([s.mean_w for s in segs])
-        weights = np.array([s.duration for s in segs])
-        order = np.argsort(means)
-        cum = np.cumsum(weights[order]) / weights.sum()
-        low = float(means[order][min(len(means) - 1, np.searchsorted(cum, 0.03))])
-        always_mid = sum(self.mid[d][1] for d in range(len(self.devs)) if self.always[d])
-        standby = sum(self.mid[d][0] for d in range(len(self.devs)) if not self.always[d])
-        b = max(0.0, low - always_mid - standby)
-        return (max(0.0, b - self.sigma0), b + self.sigma0)
+        return _baseline(self, segs, BASELINE_USUAL_Q)
 
     def run(self, segs: List[Segment]) -> Result:
         cfg = self.cfg
@@ -342,19 +444,19 @@ class Recognizer:
                             sc = h.score - self._transition(h, [(d, s)], seg, first=True)
                             if st not in nxt or nxt[st].score < sc:
                                 nxt[st] = _Hyp(st, du, se, sc, -1)
-                    ranked = sorted(nxt.values(), key=lambda h: h.score + self._fit(*self._sums(h.states), seg),
+                    ranked = sorted(nxt.values(), key=lambda h: h.score + self._plateau(h.states, seg),
                                     reverse=True)
                     frontier = {h.states: h for h in ranked[: cfg.beam * 4]}
                 for h in frontier.values():
                     st, du, se = self._apply(h, [], seg.duration)
-                    sc = h.score + self._fit(*self._sums(st), seg) - self._stay_penalty(st, du, se, seg)
+                    sc = h.score + self._plateau(st, seg) - self._stay_penalty(st, du, se, seg)
                     pool[st] = _Hyp(st, du, se, sc, -1)
             else:
                 for bi, h in enumerate(beams[-1]):
                     for changes in self._candidates(h, seg):
                         st, du, se = self._apply(h, changes, seg.duration)
                         sc = (h.score - self._transition(h, changes, seg, prev=segs[k - 1])
-                              + self._fit(*self._sums(st), seg) + self._edge(h, st, seg, segs[k - 1])
+                              + self._plateau(st, seg) + self._edge(h, st, seg, segs[k - 1])
                               - self._stay_penalty(st, du, se, seg))
                         old = pool.get(st)
                         if old is None or old.score < sc:
@@ -395,7 +497,7 @@ class Recognizer:
                 self.states = st
 
         def span_score(sts: List[Tuple[int, ...]]) -> float:
-            sc = sum(self._fit(*self._sums(st), segs[k]) for st, k in zip(sts, run))
+            sc = sum(self._plateau(st, segs[k]) for st, k in zip(sts, run))
             if k0 > 0:
                 sc += self._edge(_S(path[k0 - 1]), sts[0], segs[k0], segs[k0 - 1])
             if k1 + 1 < len(segs):
@@ -432,7 +534,7 @@ class Recognizer:
         prev_sc = []
         for opt in options:
             st = alt_state(0, opt)
-            sc = self._fit(*self._sums(st), segs[k0]) - start_cost(0, opt)
+            sc = self._plateau(st, segs[k0]) - start_cost(0, opt)
             if k0 > 0:
                 sc += self._edge(_S(path[k0 - 1]), st, segs[k0], segs[k0 - 1])
             prev_sc.append(sc)
@@ -444,7 +546,7 @@ class Recognizer:
                 st = alt_state(j, opt)
                 stay = prev_sc[oi]
                 switch = best_prev - start_cost(j, opt)
-                cur_sc.append(max(stay, switch) + self._fit(*self._sums(st), segs[k]))
+                cur_sc.append(max(stay, switch) + self._plateau(st, segs[k]))
             prev_sc = cur_sc
         if k1 + 1 < len(segs):
             prev_sc = [sc + self._edge(_S(alt_state(m - 1, opt)), path[k1 + 1], segs[k1 + 1], segs[k1])
@@ -512,8 +614,72 @@ class Recognizer:
         return acts
 
 
+#: The quantile of plateau levels (by time) taken as the always-on loads' usual
+#: level within one recognition window: the lower quartile, not the lowest dip.
+BASELINE_USUAL_Q = 0.25
+#: The same over a day or more of history.  The always-on loads may draw a
+#: little less at night (a laptop's screen dims); this quantile falls between
+#: their night and day levels, so neither needs a small device to make it up.
+BASELINE_HISTORY_Q = 0.30
+#: A window with fewer fine (DC shunt) samples than this share cannot have its
+#: AC readings aligned to the shunt's level, so the history's baseline does not
+#: apply to it (see segment.align_sources).
+BASELINE_MIN_FINE = 0.10
+
+
+def _baseline(rec: "Recognizer", segs: List[Segment], usual_q: float) -> Tuple[float, float]:
+    """The range of power not explained by the listed devices' stated ranges.
+
+    Positive: loads that are not listed, from the lowest level (the 3% quantile
+    by time) less the always-on loads and every other device's standby.
+
+    Negative: the always-on loads' stated ranges are often estimates.  When the
+    lowest level is below the middle of their sum, the baseline is a correction
+    that puts them lower in their stated ranges (never below the bottoms),
+    rather than every plateau being predicted too high and a small device's
+    cycle being taken for nothing at all.  The correction follows their usual
+    level, the ``usual_q`` quantile, not the lowest dip, which would leave a
+    gap that another device is then invented to fill.
+    """
+    means = np.array([s.mean_w for s in segs])
+    weights = np.array([s.duration for s in segs])
+    order = np.argsort(means)
+    cum = np.cumsum(weights[order]) / weights.sum()
+
+    def level(q: float) -> float:
+        return float(means[order][min(len(means) - 1, np.searchsorted(cum, q))])
+
+    always = [d for d in range(len(rec.devs)) if rec.always[d]]
+    always_mid = sum(rec.mid[d][1] for d in always)
+    always_lo = sum(rec.devs[d].profile.states[0].lo for d in always)
+    standby = sum(rec.mid[d][0] for d in range(len(rec.devs)) if not rec.always[d])
+    b = level(0.03) - always_mid - standby
+    if b < 0:
+        b = max(always_lo - always_mid, min(0.0, level(usual_q) - always_mid - standby))
+    if b >= 0:
+        return (max(0.0, b - rec.sigma0), b + rec.sigma0)
+    # Symmetric about the correction: clipping the top at 0 would move its
+    # middle down, and a small device would be invented to make up the gap.
+    return (b - rec.sigma0, b + rec.sigma0)
+
+
+def estimate_baseline(segs: List[Segment], inventory: Inventory, resolution_w: float,
+                      usual_q: float = BASELINE_HISTORY_Q) -> Tuple[float, float]:
+    """The baseline over a long history (a day or more), to pass to the
+    recognizer of a shorter window as ``inventory.baseline_w``.  A window of a
+    few hours cannot tell an always-on load from one that is on for the whole
+    window, such as a monitor used all day; the night in a day's history can."""
+    return _baseline(Recognizer(inventory, resolution_w), segs, usual_q)
+
+
 def recognize(segs: List[Segment], inventory: Inventory, resolution_w: float,
               settings: Optional[Settings] = None) -> Result:
     if not segs:
         raise ValueError("no data to analyse")
-    return Recognizer(inventory, resolution_w, settings).run(segs)
+    settings = settings or Settings()
+    unlisted: List[Activity] = []
+    if settings.unlisted:
+        segs, unlisted = brief_unlisted(segs, inventory)
+    res = Recognizer(inventory, resolution_w, settings).run(segs)
+    res.unlisted = unlisted
+    return res

@@ -131,6 +131,10 @@ COARSE_BLOCK = 30
 #: One-minute means of whole-ampere readings wander by about 35 W with nothing
 #: switching; a small fridge's compressor adds about 55 W.
 COARSE_SPLIT_W = 40.0
+#: The same for the DC shunt's fine readings, whose one-minute means wander by
+#: about 10 W: a small fridge switching off (about 40 W on the AC side) is at
+#: the edge of the 40 W switching threshold for single samples.
+FINE_SPLIT_W = 25.0
 
 
 def _split_coarse(t: np.ndarray, w: np.ndarray, a: int, b: int, block: int = COARSE_BLOCK,
@@ -254,17 +258,17 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
 
 
 def _refine_coarse(segs: List[Segment], series: PowerSeries, step: float) -> List[Segment]:
-    """Split coarse plateaus where a device smaller than one ampere step switched
-    (``_split_coarse``); a start-up surge at a split is kept as its peak."""
+    """Split long plateaus on one-minute means (``_split_coarse``): coarse ones
+    where a device smaller than one ampere step switched, fine ones where a
+    step at the edge of the switching threshold was missed.  A start-up surge
+    at a split is kept as its peak."""
     t, w = series.t, series.w
     out: List[Segment] = []
     for seg in segs:
-        if seg.res_w < COARSE_RES_W:
-            out.append(seg)
-            continue
         a = int(np.searchsorted(t, seg.start))
         b = int(np.searchsorted(t, seg.end))
-        cuts = _split_coarse(t, w, a, b)
+        thr = COARSE_SPLIT_W if seg.res_w >= COARSE_RES_W else FINE_SPLIT_W
+        cuts = _split_coarse(t, w, a, b, thr=thr)
         if not cuts:
             out.append(seg)
             continue

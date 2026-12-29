@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 from pathlib import Path
@@ -28,6 +29,8 @@ class Analyzer:
         self.fit: Optional[tuple] = None
         self.fit_at = 0.0
         self.fit_notes: List[str] = []
+        self.baseline: Optional[tuple] = None
+        self.baseline_at = 0.0
         self.set_config(cfg)
         self._stop = threading.Event()
 
@@ -41,6 +44,7 @@ class Analyzer:
                 cal = calibrate.load(path)
         with self.lock:
             self.cfg, self.inv, self.cal = cfg, inv, cal
+            self.baseline_at = 0.0           # the loads changed: estimate again
 
     def start(self) -> None:
         threading.Thread(target=self._loop, daemon=True, name="analyzer").start()
@@ -76,6 +80,21 @@ class Analyzer:
         series = mate3._combine(self._samples(self.store.frames_since(now - 26 * 3600)), dc, [])
         self.fit, self.fit_at, self.fit_notes = series.dc_fit, time.time(), series.notes
 
+    def _refresh_baseline(self, inv: profiles.Inventory, dc: Optional[mate3.DCShunt], now: float) -> None:
+        """Estimate the baseline over all stored data (up to 26 hours), at most
+        every 10 minutes.  Within the 3-hour window, a load on for the whole
+        window would be taken into the baseline and never seen."""
+        if self.baseline_at and time.time() - self.baseline_at < 600:
+            return
+        self.baseline_at = time.time()
+        frames = self.store.frames_since(now - 26 * 3600)
+        if not frames or frames[-1].t - frames[0].t < 12 * 3600:
+            self.baseline = None                # too short to hold a night
+            return
+        series = mate3._combine(self._samples(frames), dc, [])
+        segs = segment.segment(series)
+        self.baseline = disaggregate.estimate_baseline(segs, inv, series.resolution_w) if segs else None
+
     def run_once(self) -> None:
         with self.lock:
             cfg, inv, cal = self.cfg, self.inv, self.cal
@@ -89,6 +108,11 @@ class Analyzer:
             if self.fit:
                 dc = mate3.DCShunt(dc.shunt, dc.measures, self.fit[0], self.fit[1])
         series = mate3._combine(self._samples(frames), dc, [])
+        if not inv.baseline_w:
+            self._refresh_baseline(inv, dc, now)
+            fine = float((series.res < segment.COARSE_RES_W).mean()) if len(series) else 0.0
+            if self.baseline and fine >= disaggregate.BASELINE_MIN_FINE:
+                inv = dataclasses.replace(inv, baseline_w=self.baseline)
         if self.fit_notes:
             series.notes = [n for n in self.fit_notes]
         if len(series) < 30:
@@ -99,6 +123,7 @@ class Analyzer:
         res = disaggregate.recognize(segs, inv, series.resolution_w)
         if cal:
             calibrate.apply(res, cal)
+        segs = res.segments            # brief unlisted excursions are joined into their neighbours
         last = segs[-1]
         running = []
         for d, dev in enumerate(inv.devices):
@@ -122,7 +147,9 @@ class Analyzer:
         acts = [{"device": a.device.id, "sumo_class": a.device.sumo_class, "start": a.start, "end": a.end,
                  "confidence": round(a.confidence, 2), "states": {k: round(v) for k, v in a.states.items()}}
                 for a in res.activities]
+        unlisted = [{"start": a.start, "end": a.end, "load_w": round(a.mean_load_w)} for a in res.unlisted]
         result = {"t": now, "window_h": self.window_h, "running": running, "activities": acts,
+                  "unlisted": unlisted,
                   "notes": series.notes, "resolution_w": round(series.resolution_w, 1),
                   "calibrated": cal is not None, "segments": len(segs),
                   "unexplained": {"w": un_w, "minutes": un_s / 60} if un_s else None,
