@@ -249,6 +249,47 @@ def test_a_change_of_measurement_source_is_not_a_device():
     assert all(x.end <= 3600 + 600 for x in res.activities if x.device.id == "Fridge")
 
 
+def _coarse_series(fridge=True, seed=2):
+    """Two hours of whole-ampere AC readings (114 W steps), as while a generator
+    charges the battery: a 150 W base, and a 60 W fridge on for 17 minutes from
+    the 50th minute with a 550 W start-up surge.  Each reading rounds to one of
+    the two ampere steps around the true load, at random in proportion."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(0, 7200, 2.0)
+    true = np.full(len(t), 150.0) + rng.normal(0, 10, len(t))
+    on, off = int(3000 / 2), int((3000 + 17 * 60) / 2)
+    if fridge:
+        true[on:off] += 60.0
+    amps = np.floor(true / 114.0)
+    w = 114.0 * (amps + (rng.random(len(t)) < true / 114.0 - amps))
+    if fridge:
+        w[on:on + 2] = 570.0
+    return mate3.PowerSeries(t, w, np.full(len(t), 114.0)), on, off
+
+
+def test_a_device_smaller_than_one_ampere_step_is_seen_in_coarse_readings():
+    series, on, off = _coarse_series()
+    segs = segment.segment(series)
+    starts = [s.start for s in segs]
+    # Before the one-minute split, the median filter kept the flicker and the
+    # fridge was merged into one two-hour plateau.
+    assert any(abs(x - series.t[on]) <= 4 for x in starts)            # placed at the surge
+    assert any(abs(x - series.t[off]) <= 90 for x in starts)
+    fridge_seg = next(s for s in segs if abs(s.start - series.t[on]) <= 4)
+    assert fridge_seg.peak_w is not None
+    inv = profiles.inventory_from_dict({"devices": [
+        {"id": "Fridge", "sumo_class": "Refrigerator", "states": {"compressor": [50, 75]}}]}, PROFILES)
+    res = disaggregate.recognize(segs, inv, series.resolution_w)
+    hits = [a for a in res.activities if a.device.id == "Fridge"]
+    assert len(hits) == 1 and abs(hits[0].start - series.t[on]) <= 4
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_flicker_alone_does_not_split_a_coarse_plateau(seed):
+    series, _, _ = _coarse_series(fridge=False, seed=seed)
+    assert len(segment.segment(series)) == 1
+
+
 def test_short_flickers_of_resolution_are_not_a_change_of_source():
     t = np.arange(0, 1200, 2.0)
     w = np.full(len(t), 200.0)

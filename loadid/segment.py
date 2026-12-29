@@ -124,6 +124,60 @@ def align_sources(series: PowerSeries, window: int = 900, block: int = 30,
     return PowerSeries(series.t, w, series.res, notes, series.dc_fit, series.ac_w)
 
 
+#: Coarse plateaus are split again on means of this many samples (one minute at
+#: the MATE3's 2-second rate), where a change smaller than one ampere step shows.
+COARSE_BLOCK = 30
+#: Smallest change of the block means taken as a switch inside a coarse plateau.
+#: One-minute means of whole-ampere readings wander by about 35 W with nothing
+#: switching; a small fridge's compressor adds about 55 W.
+COARSE_SPLIT_W = 40.0
+
+
+def _split_coarse(t: np.ndarray, w: np.ndarray, a: int, b: int, block: int = COARSE_BLOCK,
+                  thr: float = COARSE_SPLIT_W, confirm: int = 3) -> List[int]:
+    """Where a coarse plateau w[a:b] changes level by less than one ampere step.
+
+    Whole-ampere readings flicker between two adjacent values, and the median
+    filter that finds switching events keeps that flicker, so a device smaller
+    than one step (a fridge while a generator charges) is merged into the
+    plateau around it.  The flicker averages out over a minute: here the
+    plateau is split where ``confirm`` consecutive ``block``-sample means lie
+    on one side of the current level (the median of its last ten means), each
+    by more than 0.6 ``thr`` and together by more than ``thr`` on average.  Each split is placed at the sample in the block before or the
+    block of the change that best separates the means on its two sides.
+    A switch on with a start-up surge in that range is placed at the surge.
+    Returns the indices of the splits.
+    """
+    nb = (b - a) // block
+    if nb < 2 * confirm:
+        return []
+    m = w[a:a + nb * block].reshape(nb, block).mean(axis=1)
+    cuts: List[int] = []
+    start, pending = 0, []
+    for j in range(1, nb):
+        level = float(np.median(m[start:j][-10:]))
+        if abs(m[j] - level) > 0.6 * thr and (not pending or np.sign(m[j] - level) == np.sign(m[pending[0]] - level)):
+            pending.append(j)
+        else:
+            pending = []
+        if len(pending) >= confirm and abs(float(np.mean(m[pending[-confirm:]])) - level) <= thr:
+            pending = pending[1:]
+        elif len(pending) >= confirm:
+            j0 = pending[0]
+            lo, hi = a + (j0 - 1) * block, min(b, a + (j + 1) * block)
+            best = max(range(max(a + 1, lo), min(b - 1, hi)),
+                       key=lambda k: abs(w[max(a, k - block):k].mean() - w[k:min(b, k + block)].mean()))
+            if m[j0] > level:
+                # A start-up surge marks the switch exactly.
+                after = float(np.mean(m[pending[-confirm:]]))
+                surge = [k for k in range(max(a + 1, lo), min(b - 1, hi)) if w[k] - after > AC_SURGE_MIN_W]
+                if surge:
+                    best = surge[0]
+            cuts.append(best)
+            start, pending = min(j, (best - a + block - 1) // block), []
+    return cuts
+
+
 def segment(series: PowerSeries, threshold_w: Optional[float] = None,
             confirm: int = 3, max_gap_s: Optional[float] = None,
             filter_k: int = 5) -> List[Segment]:
@@ -196,4 +250,36 @@ def segment(series: PowerSeries, threshold_w: Optional[float] = None,
             state["peak"], state["gap"] = peak, False
             pending = []
     close(len(t), t[-1] + step)
-    return segs
+    return _refine_coarse(segs, series, step)
+
+
+def _refine_coarse(segs: List[Segment], series: PowerSeries, step: float) -> List[Segment]:
+    """Split coarse plateaus where a device smaller than one ampere step switched
+    (``_split_coarse``); a start-up surge at a split is kept as its peak."""
+    t, w = series.t, series.w
+    out: List[Segment] = []
+    for seg in segs:
+        if seg.res_w < COARSE_RES_W:
+            out.append(seg)
+            continue
+        a = int(np.searchsorted(t, seg.start))
+        b = int(np.searchsorted(t, seg.end))
+        cuts = _split_coarse(t, w, a, b)
+        if not cuts:
+            out.append(seg)
+            continue
+        bounds = [a] + cuts + [b]
+        for k in range(len(bounds) - 1):
+            s0, e0 = bounds[k], bounds[k + 1]
+            vals = w[s0:e0]
+            peak, gap = (seg.peak_w, seg.gap_before) if k == 0 else (None, False)
+            if k > 0:
+                before = float(np.mean(w[max(bounds[k - 1], s0 - COARSE_BLOCK):s0]))
+                after = float(np.mean(w[s0:min(e0, s0 + COARSE_BLOCK)]))
+                raw_peak = float(np.max(w[max(0, s0 - 3):s0 + 4]))
+                if after > before and raw_peak - after > AC_SURGE_MIN_W:
+                    peak = raw_peak
+            end_t = float(t[e0]) if e0 < len(t) and k < len(bounds) - 2 else seg.end
+            out.append(Segment(float(t[s0]), end_t, float(np.mean(vals)), float(np.std(vals)),
+                               len(vals), peak, gap, float(np.median(series.res[s0:e0]))))
+    return out
