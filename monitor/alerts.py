@@ -14,7 +14,76 @@ def _a(key: str, severity: str, title: str, detail: str) -> Dict:
     return {"id": key, "severity": severity, "title": title, "detail": detail}
 
 
-def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Optional[Dict]) -> List[Dict]:
+#: How far back the charge-cutoff check looks.
+CUTOFF_WINDOW_S = 900
+#: A drop from at least this much charge current (or 5% of the battery's
+#: capacity in amperes, if larger) to under CUTOFF_TO_A within CUTOFF_GAP_S is
+#: a cutoff; a charger ending a charge tapers over minutes instead.
+CUTOFF_FROM_A = 10.0
+CUTOFF_TO_A = 2.0
+#: The longest time a cutoff's drop may take.
+CUTOFF_GAP_S = 10.0
+#: A battery reading this far above the battery's own maximum cannot come from
+#: a connected battery: the battery has let go and the charger is driving the
+#: DC bus by itself.
+SPIKE_MARGIN_V = 1.0
+
+
+def charge_cutoffs(rows: List[Dict], cfg: Dict) -> Optional[Dict]:
+    """Sudden ends of charging while the AC source stays connected, and voltage
+    spikes, in the per-sample summaries ``rows``.
+
+    A battery's BMS that disconnects under charge (a cell or one battery of a
+    series string at its limit) stops the charge current at once, and the
+    charger, still pushing, drives the DC bus far above the battery's voltage
+    for a moment.  When the battery reconnects the charger ramps back up, so
+    the cycle repeats every minute or so for as long as the AC source runs.
+    A generator stopping also ends the charge at once, but then the AC input
+    goes with it; that is not counted.  Returns None when nothing was seen.
+    """
+    bat = cfg["equipment"]["battery"]
+    v_max = bat["cells_in_series"] * bat["max_cell_v"]
+    from_a = max(CUTOFF_FROM_A, 0.05 * float(bat.get("capacity_ah") or 0))
+    cuts, spikes, peak = [], [], 0.0
+    charging: List[Dict] = []        # samples of the last CUTOFF_GAP_S with the charger on
+    for r in rows:
+        vm = r.get("battery_v_max")
+        if vm and vm > v_max + SPIKE_MARGIN_V:
+            spikes.append(r["t"])
+            peak = max(peak, vm)
+        charging = [p for p in charging if r["t"] - p["t"] <= CUTOFF_GAP_S]
+        a = r.get("battery_a")
+        if (a is not None and a < CUTOFF_TO_A and (r.get("ac_input_w") or 0) > 50
+                and any(p["battery_a"] >= from_a for p in charging)):
+            cuts.append(r["t"])
+            charging = []
+        if a is not None and (r.get("charger_w") or 0) > 0:
+            charging.append(r)
+    if not cuts and not spikes:
+        return None
+    return {"cutoffs": cuts, "spikes": spikes, "peak_v": peak, "limit_v": v_max,
+            "last": max(cuts + spikes)}
+
+
+def _cutoff_alert(c: Dict) -> Dict:
+    n, k = len(c["cutoffs"]), len(c["spikes"])
+    parts = []
+    if n:
+        parts.append(f"charging stopped abruptly {n} time{'s' if n > 1 else ''} while the AC source "
+                     "stayed connected")
+    if k:
+        parts.append(f"the battery reading spiked to {c['peak_v']:.1f} V, above the battery's "
+                     f"{c['limit_v']:.1f} V maximum")
+    detail = ("In the last 15 minutes " + " and ".join(parts) + ". This is what a battery's BMS "
+              "disconnecting under charge looks like: in a series string, one battery or cell at its limit "
+              "before the others. Stop the generator or grid charging; then check each battery's voltage "
+              "for an imbalance, and whether the inverter charger's absorb voltage is set too high.")
+    severity = "serious" if n + k >= 2 else "warning"
+    return _a("bmscutoff", severity, "Battery disconnecting while charging", detail)
+
+
+def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Optional[Dict],
+             recent: Optional[List[Dict]] = None) -> List[Dict]:
     out: List[Dict] = []
     al = cfg["alerts"]
     if snap is None:
@@ -112,6 +181,10 @@ def evaluate(snap: Optional[Dict], cfg: Dict, store_info: Dict, analysis: Option
             out.append(_a(f"{inv['id']}:highcut", "serious" if vb >= hi else "warning",
                           f"Battery {'at' if vb >= hi else 'near'} {inv['id']}'s high-battery cut-out",
                           f"{vb:.1f} V; {inv['id']} stops inverting at {hi:g} V{restart}."))
+
+    cut = charge_cutoffs(recent or [], cfg)
+    if cut:
+        out.append(_cutoff_alert(cut))
 
     rated_inv = sum(float(i.get("rated_w") or 0) for i in eq.get("inverters") or [])
     load = snap.get("load_w")

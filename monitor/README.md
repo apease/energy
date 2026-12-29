@@ -266,6 +266,11 @@ python -m monitor --config examples/site.json --site-kif examples/site_conflicts
   - Low and critical state of charge.
   - Equalizing a battery that must not be equalized (the rule from `kif/EnergySystems.kif`).
   - Charging a lithium battery below 0 °C or above 45 °C, and a hot battery.
+  - A battery disconnecting while it charges, over the last 15 minutes. This alert fires on either of two signs:
+    - the charge current falls from at least 10 A (or 5% of capacity) to under 2 A within 10 seconds while the generator or grid stays connected;
+    - any device reads the battery more than 1 V above its maximum (cells × maximum cell voltage).
+
+    A charger ending a charge tapers over minutes, and a generator stopping takes the AC input with it, so neither counts. One sign raises a warning; two or more raise a serious alert. On 29 December 2026 the charge cut off four times in two minutes near 57.4 V, with readings spiking to 70.4 V; the likely cause is one battery's BMS, of the four in series.
   - Load above the inverters' rating, and solar input above the array's rating.
   - A generator running.
   - A FLEXnet DC shunt that looks misconfigured.

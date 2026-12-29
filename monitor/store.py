@@ -31,7 +31,11 @@ def summarize(fr: Frame, cfg: Dict, dc_fit: Optional[Tuple[float, float]]) -> Di
     eq = cfg["equipment"]
     vb = (mons[0]["battery_v"] if mons else ccs[0]["battery_v"] if ccs
           else invs[0]["battery_v"] if invs else None)
-    out = {"t": fr.t, "battery_v": vb, "soc": mons[0]["soc"] if mons else None,
+    # The highest battery reading of any device: a battery disconnecting under
+    # charge shows as a brief spike that one device may catch and another miss.
+    readings = [d["battery_v"] for d in mons + ccs + invs if d.get("battery_v")]
+    out = {"t": fr.t, "battery_v": vb, "battery_v_max": max(readings) if readings else None,
+           "soc": mons[0]["soc"] if mons else None,
            "battery_temp_c": mons[0]["temperature_c"] if mons else None}
 
     # Solar: what the controllers deliver to the battery, and what the array gives them.
@@ -220,6 +224,14 @@ class Store:
         if bucket:
             out.append(_mean(bucket, keys))
         return out
+
+    def recent(self, seconds: float) -> List[Dict]:
+        """The per-sample summaries of the last ``seconds`` of data."""
+        with self.lock:
+            if not self.summaries:
+                return []
+            end = self.summaries[-1]["t"]
+            return [r for r in self.summaries if r["t"] >= end - seconds]
 
     def frames_since(self, t0: float) -> List[Frame]:
         with self.lock:

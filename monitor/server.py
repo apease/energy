@@ -163,7 +163,9 @@ class App:
                 "records": self.store.records, "bad_checksums": self.store.bad_checksums}
         ana = self.analyzer.latest()
         conflicts = self.conflicts()
-        active = self.log.update(alertmod.evaluate(snap, self.cfg, info, ana) + conflicts, self.store.now())
+        recent = self.store.recent(alertmod.CUTOFF_WINDOW_S)
+        active = self.log.update(alertmod.evaluate(snap, self.cfg, info, ana, recent) + conflicts,
+                                 self.store.now())
         snap = dict(snap or {})
         devices = snap.pop("devices", {})
         return {"site": self.cfg["site"], "now": self.store.now(), "snapshot": snap, "devices": devices,

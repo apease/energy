@@ -109,6 +109,41 @@ def test_cold_lithium_charging():
     assert _alerts(st)["coldcharge"]["severity"] == "critical"
 
 
+def _charge_rows(pattern, v=56.5):
+    """Per-sample summaries every 4 s: (battery amps, AC input on, battery_v_max)."""
+    rows = []
+    for i, (amps, ac_on, vmax) in enumerate(pattern):
+        rows.append({"t": 1000.0 + 4 * i, "battery_a": amps, "battery_v": v, "battery_v_max": vmax or v,
+                     "charger_w": 1700.0 if ac_on and amps > CUTOFF_TO_A else (60.0 if ac_on else 0.0),
+                     "ac_input_w": 1900.0 if ac_on else 0.0})
+    return rows
+
+
+CUTOFF_TO_A = alerts.CUTOFF_TO_A
+
+
+def test_a_bms_cutting_off_the_charge_raises_an_alert():
+    # 26 A, then gone within one sample while the generator stays connected, a
+    # 63 V spike, the charger ramping back, and the same again: 29 Dec 2026.
+    cycle = [(26.4, True, None)] * 5 + [(0.0, True, 63.3), (0.3, True, None), (4.2, True, None),
+                                         (15.3, True, None)]
+    c = cfg()
+    found = alerts.charge_cutoffs(_charge_rows(cycle * 2), c)
+    assert len(found["cutoffs"]) == 2 and len(found["spikes"]) == 2 and found["peak_v"] == 63.3
+    a = {x["id"]: x for x in alerts.evaluate(_store_with((0, fx()), (0, fndc())).snapshot(), c,
+                                              {"seconds_since_data": 0, "records": 10, "bad_checksums": 0},
+                                              None, _charge_rows(cycle * 2))}
+    assert a["bmscutoff"]["severity"] == "serious"
+    assert "63.3 V" in a["bmscutoff"]["detail"]
+
+
+def test_a_generator_stopping_or_a_charge_tapering_is_not_a_cutoff():
+    stop = [(26.4, True, None)] * 5 + [(-5.1, False, None)] * 5           # the AC input goes too
+    taper = [(26.0 - 2.5 * i, True, None) for i in range(11)] + [(0.5, True, None)] * 3
+    assert alerts.charge_cutoffs(_charge_rows(stop), cfg()) is None
+    assert alerts.charge_cutoffs(_charge_rows(taper), cfg()) is None
+
+
 def test_alert_log_tracks_start_and_clear():
     log = alerts.AlertLog()
     a = {"id": "x", "severity": "warning", "title": "t", "detail": "d"}
