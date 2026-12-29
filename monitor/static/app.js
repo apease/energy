@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 // ?redact in the address hides the system's name and network addresses (for
-// screenshots to share); #history, #dash, #statements or #equip opens that tab.
+// screenshots to share); #history, #dash, #log, #statements or #equip opens that tab.
 const REDACT = new URLSearchParams(location.search).has("redact");
 const REDACT_NAME = "My system";
 function redactText(t) {
@@ -65,6 +65,7 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   if (b.dataset.tab === "statements" && window.loadStatements) window.loadStatements();
   if (b.dataset.tab === "dash") renderCharts();
   if (b.dataset.tab === "history" && window.loadHistory) window.loadHistory();
+  if (b.dataset.tab === "log" && window.loadLog) window.loadLog();
   if (b.dataset.tab === "sim" && window.loadSim) window.loadSim();
   if (lastState) renderState(lastState);
 }));

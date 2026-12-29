@@ -21,6 +21,7 @@ from pathlib import Path
 from . import config as cfgmod
 from .analysis import Analyzer
 from .history import History
+from .codelog import CodeLog
 from .server import App, load_site, serve
 from .sources import DemoSource, HTTPSource, ReplaySource, UDPSource, _ts, seed_from_capture
 from .store import Store
@@ -66,6 +67,8 @@ def main(argv=None) -> int:
     hist_path = args.history or (args.config.parent / raw["history"] if raw.get("history") and not demo
                                  else args.config.parent / ("demo_history.sqlite" if demo else "history.sqlite"))
     history = History(hist_path)
+    codelog = CodeLog(hist_path)
+    store.record_listeners.append(codelog.observe)       # before the reload, which rebuilds recent events
     if args.capture and (args.udp or args.http):
         # Pick up where the last run left off, before the history listens (it already has these samples).
         t0 = time.time()
@@ -87,7 +90,7 @@ def main(argv=None) -> int:
                             faults_per_day=args.faults_per_day)
     source.start()
     analyzer.start()
-    app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path, history)
+    app = App(cfg, args.config, store, analyzer, source, site, notes, kif_path, history, codelog)
     httpd = serve(app, args.host, args.port)
     print(f"OutBack monitor for {cfg['site']}: http://{args.host}:{args.port}/  (source: {source.name})")
     try:

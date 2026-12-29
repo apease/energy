@@ -158,6 +158,7 @@ class Store:
         self.last_wall = 0.0
         self.source_name = ""
         self.listeners = []          # called with each per-sample summary (e.g. History.add)
+        self.record_listeners = []   # called with (time, decoded record) for each record (e.g. CodeLog.observe)
 
     def add(self, t: float, fields: List[str]) -> None:
         if not lmate3.checksum_ok(fields):
@@ -179,6 +180,8 @@ class Store:
             self.current.dec[key] = d
             self.latest[key] = d
             self.latest_t[key] = t
+        for listener in self.record_listeners:
+            listener(t, d)
 
     def _finish(self, fr: Frame) -> None:
         self.frames.append(fr)

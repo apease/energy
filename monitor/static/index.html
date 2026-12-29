@@ -20,6 +20,7 @@
     <button role="tab" aria-selected="true" data-tab="system">System</button>
     <button role="tab" aria-selected="false" data-tab="history">History</button>
     <button role="tab" aria-selected="false" data-tab="dash">Details</button>
+    <button role="tab" aria-selected="false" data-tab="log">Log</button>
     <button role="tab" aria-selected="false" data-tab="statements">Site statements</button>
     <button role="tab" aria-selected="false" data-tab="equip">Equipment</button>
     <button role="tab" aria-selected="false" data-tab="sim" id="sim-tab" hidden>Simulator</button>
@@ -179,6 +180,30 @@
   </section>
 </main>
 
+<main id="log" class="tab-panel" hidden>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Error and warning codes</h2>
+      <div class="range" role="group" aria-label="Period">
+        <button data-days="1">Day</button><button data-days="7">Week</button><button data-days="30" aria-pressed="true">Month</button><button data-days="0">All</button>
+      </div>
+    </div>
+    <div class="log-filters">
+      <label>Device <select id="log-device"><option value="">All</option></select></label>
+      <label>Kind <select id="log-kind">
+        <option value="">All</option><option value="error">Errors</option><option value="mode">Error modes</option>
+        <option value="warning">Warnings</option><option value="fault">Charge controller faults</option>
+      </select></label>
+      <span id="log-summary" class="muted small" aria-live="polite"></span>
+    </div>
+    <div class="table-wrap log-wrap"><table id="log-table">
+      <thead><tr><th>Started</th><th>Ended</th><th>Lasted</th><th>Device</th><th>Kind</th><th>Code</th><th>Meaning</th><th>Times</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="muted small">Every inverter error and warning, inverter error mode and charge controller fault the MATE3 has reported, one row per spell. A code that clears and returns within a minute counts as the same spell; <em>Times</em> is how often it appeared in it. Times are the MATE3's clock.</p>
+  </section>
+</main>
+
 <main id="statements" class="tab-panel" hidden>
   <section class="panel">
     <h2>Site statements (SUO-KIF)</h2>
@@ -266,6 +291,7 @@
 <script src="/app.js"></script>
 <script src="/system.js"></script>
 <script src="/history.js"></script>
+<script src="/log.js"></script>
 <script src="/sim.js"></script>
 </body>
 </html>

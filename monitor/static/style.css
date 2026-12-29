@@ -280,3 +280,17 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .h-label { min-width: 0; }
   #kif-text { min-height: 300px; font-size: 12px; }
 }
+
+/* Log tab */
+.log-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 10px; font-size: 13px; }
+.log-wrap { max-height: 70vh; }
+#log-table th, #log-table td { text-align: left; vertical-align: top; }
+#log-table td.num, #log-table th.num { text-align: right; }
+#log-table td.meaning { color: var(--ink-2); min-width: 220px; }
+#log-table .kind { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+#log-table .kind .icon { width: 16px; height: 16px; border-radius: 50%; display: inline-grid; place-items: center;
+  font-size: 11px; font-weight: 700; color: #fff; }
+#log-table .kind.critical .icon { background: var(--critical); }
+#log-table .kind.warning .icon { background: var(--warning); color: #0b0b0b; }
+#log-table tr.active td:nth-child(2) { font-weight: 600; }
+#log-table td.empty { text-align: center; color: var(--muted); padding: 16px; }

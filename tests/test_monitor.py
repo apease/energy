@@ -144,6 +144,40 @@ def test_a_generator_stopping_or_a_charge_tapering_is_not_a_cutoff():
     assert alerts.charge_cutoffs(_charge_rows(taper), cfg()) is None
 
 
+def _feed(log, *rows):
+    for t, fields in rows:
+        log.observe(t, records.decode(fields))
+
+
+def test_code_log_records_spells_and_merges_quick_returns(tmp_path):
+    from monitor.codelog import CodeLog
+    log = CodeLog(tmp_path / "h.sqlite")
+    _feed(log, (0, fx(err=4)), (2, fx(err=4)), (4, fx()),            # Over Temp for 4 s
+          (30, fx(err=4)), (32, fx()),                               # back within a minute: the same spell
+          (200, fx(err=4)), (202, fx(mode=92)), (204, fx()))         # a new spell, then the Comm Error mode
+    ev = sorted(log.query(0), key=lambda e: (e["start"], e["kind"]))
+    assert [(e["kind"], e["code"], e["start"], e["end"], e["count"]) for e in ev] == [
+        ("error", "Over Temp", 0, 32, 2), ("error", "Over Temp", 200, 202, 1), ("mode", "Comm Error", 202, 204, 1)]
+    assert ev[0]["title"] and ev[0]["sumo"] == "OverTemperatureFault"
+
+
+def test_code_log_survives_a_restart_without_doubling(tmp_path):
+    from monitor.codelog import CodeLog
+    rows = [(0, fx(warn=32)), (2, fx(warn=32)), (4, fx()), (10, fx(err=8)), (12, fx(err=8))]
+    _feed(CodeLog(tmp_path / "h.sqlite"), *rows)
+    again = CodeLog(tmp_path / "h.sqlite")                           # the monitor restarts and reloads the capture
+    _feed(again, *rows, (14, fx(err=8)), (16, fx()))
+    ev = sorted(again.query(0), key=lambda e: e["start"])
+    assert [(e["code"], e["start"], e["end"]) for e in ev] == [("Temp Sensor Failed", 0, 4), ("Low Battery", 10, 16)]
+
+
+def test_code_meanings_follow_the_inverter_family():
+    from monitor.codelog import describe
+    assert describe("error", "Phase Loss", "FXR")["catalog_id"] == "phase_loss"     # FX error bit 16
+    assert describe("error", "Comm Fault", "Radian")["catalog_id"] == "comm_fault"  # Radian error bit 16
+    assert describe("fault", "High VOC")["catalog_id"] == "cc_high_voc"
+
+
 def test_alert_log_tracks_start_and_clear():
     log = alerts.AlertLog()
     a = {"id": "x", "severity": "warning", "title": "t", "detail": "d"}

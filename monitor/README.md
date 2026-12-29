@@ -37,6 +37,8 @@ A real system (an FXR inverter, a FLEXmax charge controller, a FLEXnet DC and a 
 
 ![Details tab](../docs/screenshots/dash.png)
 
+**Log.** Every error and warning code the MATE3 has reported, one row per spell, with what each code means.
+
 **Site statements.** The SUO-KIF description, what the monitor understood from it, and the problems found in it.
 
 ![Site statements tab](../docs/screenshots/statements.png)
@@ -119,6 +121,17 @@ The history is kept in a SQLite file:
 
 The demo writes its own `demo_history.sqlite` with 400 simulated days, so the charts have something to show. The page says when a period includes simulated data. `*.sqlite` files are ignored by git.
 
+## The Log tab
+
+The Log tab lists every error and warning code the MATE3 has reported, newest first:
+- inverter errors and warnings;
+- the inverter error modes (Inverter Error, AGS Error, Comm Error);
+- charge controller faults.
+
+Each row is one spell of a code on one device: when it started and ended (or "Still active"), how long it lasted, and what it means. The meaning and the code's SUMO attribute come from `data/fault_catalog.json`, matched by the code's bit or value. The same bit can mean different things on an FX-class inverter and on a Radian; error bit 16 is an example. A code that clears and comes back within a minute is the same spell, and the *Times* column counts how often it appeared. The tab shows the last day, week or 30 days, or everything, and filters by device and by kind. It refreshes every 15 seconds while it is open.
+
+The spells are written to the `code_events` table of the history file, so they outlast a restart. When the monitor starts, it reloads the last 26 hours of the capture, and those spells are rebuilt; a spell written twice is replaced, not doubled. Codes older than that, from before the log existed, are not in it. The API is `/api/codes?days=N`, where `N` is 0 for everything.
+
 ## The Simulator tab (demo only)
 
 With `--demo`, a **Simulator** tab controls the simulated system. Its changes apply from the current moment to the end of the simulated day.
@@ -192,7 +205,7 @@ Instead of the Equipment tab's JSON list, the site can be described with the ter
 (loadProfile Laptop1 AlwaysOnBaselineLoadProfile)
 ```
 
-`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. `(loadProfile D AlwaysOnBaselineLoadProfile)` says that a load runs all the time, like a laptop and monitor left on all day; it is then counted as part of the baseline and never switched off. A measured surge counts strongly, but not decisively: the MATE3's 2-second samples sometimes miss it, so a run with no surge seen can still go to the right device when its length fits. Two loads of the same power are told apart by their `stateDurationRange`. A load whose SUMO class has no load profile, such as a satellite `Modem`, is still recognized if it has a `statePowerRange`; without one it is reported as a problem in the statements.
+`statePowerRange` gives a load's power in one of its states, `peakPowerRange` its start-up surge in watts and `stateDurationRange` how many minutes a spell in a state lasts, all as measured on that device. `(loadProfile D AlwaysOnBaselineLoadProfile)` says that a load runs all the time, like a laptop and monitor left on all day; it is then counted as part of the baseline and never switched off. A load that is on all day and off at night, like a monitor turned off at bedtime, should not be stated always-on: the recognizer estimates the baseline over the last 26 hours, so it sees such a load switch on each morning and off each night. A measured surge counts strongly, but not decisively: the MATE3's 2-second samples sometimes miss it, so a run with no surge seen can still go to the right device when its length fits. Two loads of the same power are told apart by their `stateDurationRange`. A load whose SUMO class has no load profile, such as a satellite `Modem`, is still recognized if it has a `statePowerRange`; without one it is reported as a problem in the statements.
 
 Load it with `--site-kif FILE`, or `"site_kif": "site.kif"` in the JSON file, or edit it on the **Site statements** tab:
 
@@ -309,11 +322,12 @@ Default per-cell voltage limits are: LiFePO4 2.50–3.65 V, flooded lead-acid 1.
 | `faults.py` | Fault injection for the demo, from `data/fault_catalog.json`: random faults at the rate and likelihoods the Simulator tab sets, faults started by hand, and lasting damage |
 | `records.py` | Full decoding of FX/FXR, Radian, FLEXmax and FLEXnet DC records with the MATE3 code tables |
 | `store.py` | Thread-safe buffer of the last 26 hours, with per-second power summaries |
-| `analysis.py` | Every 15 s, runs `loadid` over the last 3 hours. It refits the DC-to-AC line over the whole stored day, at most every 10 minutes. |
+| `analysis.py` | Every 15 s, runs `loadid` over the last 3 hours. It refits the DC-to-AC line and re-estimates the baseline over the whole stored day, at most every 10 minutes. |
 | `alerts.py` | Alert rules, and the log of when each alert started and cleared |
+| `codelog.py` | The history of error and warning codes: one event per spell of a code on a device, kept in the history file's `code_events` table |
 | `sitekif.py` | Reads a SUO-KIF site description into the equipment configuration, with the statement behind each value and the problems in the statements |
 | `sitecheck.py` | Checks the description against the data stream; writes the observations as SUO-KIF |
-| `server.py` | `ThreadingHTTPServer`, serving the static page and the JSON API: `/api/state`, `/api/history?minutes=`, `/api/config` (GET or POST), `/api/options`, `/api/kif`, `/api/site-kif` (GET, or POST `{"text", "dry_run"}`), `/api/observed.kif` |
+| `server.py` | `ThreadingHTTPServer`, serving the static page and the JSON API: `/api/state`, `/api/history?minutes=`, `/api/config` (GET or POST), `/api/options`, `/api/kif`, `/api/site-kif` (GET, or POST `{"text", "dry_run"}`), `/api/observed.kif`, `/api/codes?days=` |
 | `static/` | The page: plain HTML, CSS and JavaScript with hand-built SVG charts, following the system's light or dark setting |
 
 Times are the MATE3's local clock. The server listens on 127.0.0.1 by default, and the API has no authentication. Before using `--host 0.0.0.0` to reach it from other computers, put it behind something that does authenticate, because anyone who can reach it can change the equipment list.

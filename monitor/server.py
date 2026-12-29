@@ -74,10 +74,11 @@ def energy_today(store: Store) -> Dict:
 class App:
     def __init__(self, cfg: Dict, cfg_path: Path, store: Store, analyzer: Analyzer, source,
                  site: Optional[sitekif.SiteDescription] = None, site_notes: Optional[List[Dict]] = None,
-                 kif_path: Optional[Path] = None, history=None):
+                 kif_path: Optional[Path] = None, history=None, codelog=None):
         self.cfg, self.cfg_path, self.store, self.analyzer, self.source = cfg, cfg_path, store, analyzer, source
         self.site, self.site_notes, self.kif_path = site, site_notes or [], kif_path
         self.history = history
+        self.codelog = codelog
         self.log = alertmod.AlertLog()
         self.profile_list = sorted(lprofiles.load_profiles().values(), key=lambda p: p.sumo_class)
         self._checked = (0.0, [])
@@ -94,6 +95,24 @@ class App:
                       "title": "Configuration check failed", "detail": repr(exc), "observed": "", "statements": []}]
             self._checked = (time.time(), c)
         return c
+
+    def codes(self, days: float) -> Dict:
+        """The error and warning code events of the last ``days`` days (0: all),
+        with each device's name from the equipment list."""
+        if self.codelog is None:
+            return {"events": [], "error": "no code log"}
+        now = self.store.now() or time.time()
+        events = self.codelog.query(now - days * 86400 if days > 0 else 0.0)
+        names = {}
+        for group, kind in (("inverters", "inverter"), ("charge_controllers", "charge_controller")):
+            for item in self.cfg["equipment"].get(group) or []:
+                if item.get("port") is not None:
+                    names[f"{kind}:{item['port']}"] = item["id"]
+        for e in events:
+            kind, port = e["device"].split(":")
+            e["device_name"] = names.get(e["device"], f"{kind.replace('_', ' ')} on port {port}")
+        return {"now": now, "days": days, "events": events,
+                "active": sum(1 for e in events if e["end"] is None)}
 
     def energy(self) -> Dict:
         """Today's energy.  From the saved history when there is one, so it
@@ -251,6 +270,8 @@ def make_handler(app: App):
                                    "inverter_models": cfgmod.INVERTER_MODELS,
                                    "controller_models": cfgmod.CONTROLLER_MODELS,
                                    "shunt_roles": cfgmod.SHUNT_ROLES})
+            if url.path == "/api/codes":
+                return self._json(app.codes(float(q.get("days", ["30"])[0])))
             if url.path == "/api/energy":
                 if app.history is None:
                     return self._json({"error": "no history file"}, 404)
