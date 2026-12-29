@@ -1,0 +1,15 @@
+;; A caused fault means not inverting.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy005_a_caused_fault_means_not_inverting)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(faultCausedBy Inv1 ShortedOutputFault S1)
+(instance S1 ShortCircuit)
+
+(query (not (deviceState Inv1 InvertingMode)))
+(answer yes)

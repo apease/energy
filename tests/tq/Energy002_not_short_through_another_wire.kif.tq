@@ -1,0 +1,18 @@
+;; Negative: short through another wire.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+;; A negative control: the conclusion must not follow.
+(note Energy002_not_short_through_another_wire)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance S1 ShortCircuit)
+(path S1 W2)
+(instance W1 Wire)
+(instance Inv1 OutBackFXRInverter)
+(acOutputConductor Inv1 W1)
+
+(query (faultCriterionMet Inv1 ShortedOutputFault))
+(answer no)

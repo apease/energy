@@ -1,0 +1,14 @@
+;; The fault-input fault means the silent stage.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy015_the_fault_input_fault_means_the_silent_stage)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance CC1 OutBackFLEXmax)
+(deviceState CC1 FaultInputActiveFault)
+
+(query (deviceState CC1 SilentChargeStage))
+(answer yes)

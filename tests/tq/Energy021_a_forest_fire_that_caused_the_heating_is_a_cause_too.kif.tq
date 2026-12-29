@@ -1,0 +1,18 @@
+;; A forest fire that caused the heating is a cause too.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy021_a_forest_fire_that_caused_the_heating_is_a_cause_too)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(deviceState Inv1 OverTemperatureFault)
+(instance H1 Heating)
+(patient H1 Inv1)
+(instance FF1 ForestFire)
+(causes FF1 H1)
+
+(query (faultCausedBy Inv1 OverTemperatureFault FF1))
+(answer yes)

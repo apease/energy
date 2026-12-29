@@ -1,0 +1,14 @@
+;; A typical cause of a non-fault state is inconsistent.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy023_a_typical_cause_of_a_non_fault_state_is_inconsistent)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(not (instance BulkChargeStage PowerSystemFaultAttribute))
+(not (instance BulkChargeStage PowerSystemWarningAttribute))
+
+(query (not (typicalFaultCause Chewing BulkChargeStage)))
+(answer yes)

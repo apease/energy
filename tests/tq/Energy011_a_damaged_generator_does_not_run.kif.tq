@@ -1,0 +1,14 @@
+;; A damaged generator does not run.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy011_a_damaged_generator_does_not_run)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance G1 EngineGenerator)
+(attribute G1 DeviceDamaged)
+
+(query (not (deviceState G1 DeviceOn)))
+(answer yes)

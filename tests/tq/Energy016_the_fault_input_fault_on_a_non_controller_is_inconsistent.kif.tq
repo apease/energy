@@ -1,0 +1,14 @@
+;; The fault-input fault on a non-controller is inconsistent.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy016_the_fault_input_fault_on_a_non_controller_is_inconsistent)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(not (instance Inv1 SolarChargeController))
+
+(query (not (deviceState Inv1 FaultInputActiveFault)))
+(answer yes)

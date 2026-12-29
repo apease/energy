@@ -1,0 +1,16 @@
+;; A device on the fault input gives the fault-input fault.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy014_a_device_on_the_fault_input_gives_the_fault_input_fault)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance CC1 OutBackFLEXmax)
+(instance X1 SafetyDevice)
+(faultInputDevice CC1 X1)
+(deviceState X1 DeviceOn)
+
+(query (deviceState CC1 FaultInputActiveFault))
+(answer yes)

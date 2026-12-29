@@ -1,0 +1,17 @@
+;; A battery fire puts its BMS in over-temperature protection.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy019_a_battery_fire_puts_its_bms_in_over_temperature_protection)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance B1 LithiumIronPhosphateBattery)
+(instance BMS1 BatteryManagementSystem)
+(managedBattery BMS1 B1)
+(instance F1 Fire)
+(patient F1 B1)
+
+(query (deviceState BMS1 OverTemperatureProtection))
+(answer yes)

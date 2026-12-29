@@ -1,0 +1,16 @@
+;; Negative: undamaged communication cable.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+;; A negative control: the conclusion must not follow.
+(note Energy008_not_undamaged_communication_cable)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(instance K2 Cable)
+(communicationCable Inv1 K2)
+
+(query (deviceState Inv1 CommunicationErrorWarning))
+(answer no)

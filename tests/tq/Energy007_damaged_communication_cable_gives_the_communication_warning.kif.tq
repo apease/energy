@@ -1,0 +1,16 @@
+;; Damaged communication cable gives the communication warning.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy007_damaged_communication_cable_gives_the_communication_warning)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(instance K2 Cable)
+(communicationCable Inv1 K2)
+(attribute K2 DeviceDamaged)
+
+(query (deviceState Inv1 CommunicationErrorWarning))
+(answer yes)

@@ -1,0 +1,14 @@
+;; A damaged inverter is in the internal fault.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy017_a_damaged_inverter_is_in_the_internal_fault)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(attribute Inv1 DeviceDamaged)
+
+(query (deviceState Inv1 InternalInverterFault))
+(answer yes)

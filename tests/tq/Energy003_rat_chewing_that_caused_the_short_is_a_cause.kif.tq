@@ -1,0 +1,23 @@
+;; Rat chewing that caused the short is a cause.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy003_rat_chewing_that_caused_the_short_is_a_cause)
+(category energy)
+(time 120)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance S1 ShortCircuit)
+(path S1 W1)
+(instance W1 Wire)
+(instance Inv1 OutBackFXRInverter)
+(acOutputConductor Inv1 W1)
+(deviceState Inv1 ShortedOutputFault)
+(instance C1 Chewing)
+(agent C1 R1)
+(instance R1 Rat)
+(patient C1 W1)
+(causes C1 S1)
+
+(query (faultCausedBy Inv1 ShortedOutputFault C1))
+(answer yes)

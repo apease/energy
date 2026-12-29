@@ -1,0 +1,17 @@
+;; Short through the sensor cable gives the sensor fault.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy006_short_through_the_sensor_cable_gives_the_sensor_fault)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance CC1 OutBackFLEXmax)
+(instance K1 Cable)
+(temperatureSensorCable CC1 K1)
+(instance S2 ShortCircuit)
+(path S2 K1)
+
+(query (deviceState CC1 ShortedBatteryTemperatureSensorFault))
+(answer yes)

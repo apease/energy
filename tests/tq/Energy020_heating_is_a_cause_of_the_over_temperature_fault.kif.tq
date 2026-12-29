@@ -1,0 +1,16 @@
+;; Heating is a cause of the over-temperature fault.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy020_heating_is_a_cause_of_the_over_temperature_fault)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(deviceState Inv1 OverTemperatureFault)
+(instance H1 Heating)
+(patient H1 Inv1)
+
+(query (faultCausedBy Inv1 OverTemperatureFault H1))
+(answer yes)

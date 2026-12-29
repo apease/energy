@@ -1,0 +1,15 @@
+;; A well-typed caused fault is in force.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy024_a_well_typed_caused_fault_is_in_force)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance D1 OutBackFXRInverter)
+(instance F1 Fire)
+(faultCausedBy D1 OverTemperatureFault F1)
+
+(query (deviceState D1 OverTemperatureFault))
+(answer yes)

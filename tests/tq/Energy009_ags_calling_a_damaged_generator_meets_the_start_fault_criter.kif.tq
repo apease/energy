@@ -1,0 +1,16 @@
+;; AGS calling a damaged generator meets the start-fault criterion.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy009_ags_calling_a_damaged_generator_meets_the_start_fault_criter)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance A1 AutomaticGeneratorStartController)
+(instance G1 EngineGenerator)
+(generatorStartCommanded A1 G1)
+(attribute G1 DeviceDamaged)
+
+(query (faultCriterionMet A1 GeneratorStartFault))
+(answer yes)

@@ -1,0 +1,14 @@
+;; A damaged inverter does not invert.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy018_a_damaged_inverter_does_not_invert)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(attribute Inv1 DeviceDamaged)
+
+(query (not (deviceState Inv1 InvertingMode)))
+(answer yes)

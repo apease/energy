@@ -1,0 +1,18 @@
+;; A stacked inverter with a damaged cable meets the stacking criterion.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy022_a_stacked_inverter_with_a_damaged_cable_meets_the_stacking_c)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(instance Inv2 OutBackFXRInverter)
+(stackedWith Inv1 Inv2)
+(instance K2 Cable)
+(communicationCable Inv1 K2)
+(attribute K2 DeviceDamaged)
+
+(query (faultCriterionMet Inv1 StackingFault))
+(answer yes)

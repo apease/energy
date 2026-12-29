@@ -1,0 +1,19 @@
+;; A running generator wired into the output supplies it.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+(note Energy012_a_running_generator_wired_into_the_output_supplies_it)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance Inv1 OutBackFXRInverter)
+(instance G2 EngineGenerator)
+(deviceState G2 DeviceOn)
+(instance W1 Wire)
+(connected G2 W1)
+(acOutputConductor Inv1 W1)
+(not (equal G2 Inv1))
+
+(query (acOutputSuppliedBy Inv1 G2))
+(answer yes)

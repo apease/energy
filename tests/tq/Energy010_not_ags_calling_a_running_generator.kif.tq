@@ -1,0 +1,17 @@
+;; Negative: AGS calling a running generator.
+;; From tests/test_prover_section12.py (kif/EnergySystems.kif section 12,
+;; causes of faults and warnings).
+;; A negative control: the conclusion must not follow.
+(note Energy010_not_ags_calling_a_running_generator)
+(category energy)
+(time 60)
+(file ElectricalEngineering.kif)
+(file EnergySystems.kif)
+
+(instance A1 AutomaticGeneratorStartController)
+(instance G1 EngineGenerator)
+(generatorStartCommanded A1 G1)
+(deviceState G1 DeviceOn)
+
+(query (faultCriterionMet A1 GeneratorStartFault))
+(answer no)
