@@ -294,3 +294,11 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 #log-table .kind.warning .icon { background: var(--warning); color: #0b0b0b; }
 #log-table tr.active td:nth-child(2) { font-weight: 600; }
 #log-table td.empty { text-align: center; color: var(--muted); padding: 16px; }
+
+/* Readings from before the data stopped (app.js renderStale). */
+.stale-banner { margin: 8px 16px 0; padding: 8px 12px; border-radius: 6px; font-weight: 600;
+  border: 1px solid var(--critical); border-left-width: 6px; background: var(--surface); color: var(--ink); }
+body.stale #system .strip, body.stale #diagram, body.stale #dash .tiles,
+body.stale #dash [aria-labelledby="flow-h"], body.stale #dash [aria-labelledby="run-h"] {
+  filter: grayscale(1); opacity: .45; transition: opacity .3s;
+}

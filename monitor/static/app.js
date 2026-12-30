@@ -155,6 +155,21 @@ function renderBatteryEta(eta) {
   $("bat-eta").title = t ? t.title : "Needs a state of charge (battery monitor) and the bank's capacity in amp-hours.";
 }
 
+// When the MATE3 stops sending (the "stale" alert, after the alert settings'
+// stale_s), the readings shown are the last ones it sent: grey them out and
+// say from when, so old numbers are not read as current.
+function renderStale(st) {
+  const stale = (st.alerts || []).some((a) => a.id === "stale") && st.now;
+  document.body.classList.toggle("stale", !!stale);
+  const b = $("stale-banner");
+  b.hidden = !stale;
+  if (!stale) return;
+  const s = st.source.seconds_since_data;
+  const ago = s < 120 ? `${Math.round(s)} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+  const when = new Date(st.now * 1000).toISOString().slice(0, 19).replace("T", " ");
+  b.textContent = `No data from the MATE3 for ${ago}. The readings below are from ${when} (MATE3 time) and are not current.`;
+}
+
 function renderState(st) {
   const s = st.snapshot || {};
   const eq = st.equipment || {};
@@ -164,6 +179,7 @@ function renderState(st) {
   const ok = st.source.seconds_since_data < 15;
   $("source-dot").className = "dot " + (ok ? "ok" : "bad");
   $("source").textContent = redactText(`${st.source.name} · ${st.source.status}`);
+  renderStale(st);
 
   $("soc").textContent = s.soc == null ? "–" : s.soc;
   $("soc-bar").style.width = (s.soc || 0) + "%";
